@@ -22,8 +22,14 @@ jobs:
   terraform:
     runs-on: ubuntu-latest
 
+    env:
+      TF_VAR_web_service_name: ${{ vars.RENDER_WEB_SERVICE_NAME || 'detector-anomalias-nosql' }}
+      TF_VAR_web_service_region: ${{ vars.RENDER_WEB_SERVICE_REGION || 'oregon' }}
+
     defaults:
       run:
+        # bash con pipefail: si un comando falla dentro de "| tee", el paso falla.
+        shell: bash
         working-directory: infra/terraform
 
     steps:
@@ -57,15 +63,22 @@ jobs:
           done
 
       - name: Terraform fmt
+        id: fmt
         run: |
           terraform fmt -recursive
           terraform fmt -check -recursive
 
       - name: Terraform init
+        id: init
         run: terraform init -backend=false
 
       - name: Terraform validate
+        id: validate
         run: terraform validate
+
+      - name: Terraform test (proveedor simulado, sin costo)
+        id: tftest
+        run: terraform test -no-color | tee ../../terraform-test.log
 
       - name: Verificar credenciales y workspace Render
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -116,24 +129,20 @@ jobs:
             terraform import -input=false render_keyvalue.cache "$RENDER_KEYVALUE_ID"
           fi
 
-      - name: Generar reporte de pruebas
+      - name: Importar Web Service existente
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_OWNER_ID: ${{ secrets.RENDER_OWNER_ID }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          TF_INPUT: "0"
         run: |
-          echo "# Reporte de pruebas Terraform" > ../../reporte-terraform.md
-          echo "" >> ../../reporte-terraform.md
-          echo "- terraform fmt: SUPERADO" >> ../../reporte-terraform.md
-          echo "- terraform init: SUPERADO" >> ../../reporte-terraform.md
-          echo "- terraform validate: SUPERADO" >> ../../reporte-terraform.md
-          echo "- Recurso: Render Key Value Free" >> ../../reporte-terraform.md
-          echo "- Commit: ${{ github.sha }}" >> ../../reporte-terraform.md
-
-      - name: Generar reporte de costos
-        run: |
-          echo "# Reporte de costos estimados" > ../../reporte-costos.md
-          echo "" >> ../../reporte-costos.md
-          echo "- Render Key Value Free: USD 0/mes." >> ../../reporte-costos.md
-          echo "- Render Web Service existente: se mantiene en su plan actual Free." >> ../../reporte-costos.md
-          echo "- MongoDB Atlas: servicio externo existente; no se crea ni modifica." >> ../../reporte-costos.md
-          echo "- GitHub Actions: sujeto a los minutos incluidos en el plan de GitHub." >> ../../reporte-costos.md
+          if terraform state list | grep -qx 'render_web_service.app'; then
+            echo "El Web Service ya esta registrado en el estado Terraform."
+          else
+            test -n "$RENDER_SERVICE_ID" || (echo "Falta el secreto RENDER_SERVICE_ID (ID srv-... del Web Service)." && exit 1)
+            terraform import -input=false render_web_service.app "$RENDER_SERVICE_ID"
+          fi
 
       - name: Terraform plan
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -141,7 +150,34 @@ jobs:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           RENDER_OWNER_ID: ${{ secrets.RENDER_OWNER_ID }}
           TF_INPUT: "0"
-        run: terraform plan -input=false -out=tfplan
+        run: |
+          terraform plan -input=false -no-color -out=tfplan | tee ../../terraform-plan.log
+          terraform show -json tfplan > ../../terraform-plan.json
+
+      - name: Verificar que el plan no elimina ni reemplaza recursos
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          plan = json.loads(Path("../../terraform-plan.json").read_text(encoding="utf-8"))
+          peligrosos = [
+              f"{c['address']}: {'/'.join(c['change']['actions'])}"
+              for c in plan.get("resource_changes", [])
+              if "delete" in c["change"]["actions"]
+          ]
+
+          if peligrosos:
+              print("El plan intenta eliminar o reemplazar recursos. No se aplicara:")
+              for item in peligrosos:
+                  print(" -", item)
+              raise SystemExit(1)
+
+          for c in plan.get("resource_changes", []):
+              print(f"{c['address']}: {'/'.join(c['change']['actions'])}")
+          print("Plan seguro: no elimina ni reemplaza recursos.")
+          PY
 
       - name: Guardar estado importado sin aplicar cambios
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_infrastructure == false }}
@@ -188,11 +224,69 @@ jobs:
           path: infra/terraform/terraform.tfstate.gpg
           retention-days: 90
 
+      - name: Generar reporte de pruebas
+        if: always()
+        env:
+          FMT_RESULT: ${{ steps.fmt.outcome }}
+          INIT_RESULT: ${{ steps.init.outcome }}
+          VALIDATE_RESULT: ${{ steps.validate.outcome }}
+          TEST_RESULT: ${{ steps.tftest.outcome }}
+        run: |
+          resultado() {
+            case "$1" in
+              success) echo "SUPERADO" ;;
+              skipped) echo "OMITIDO" ;;
+              *) echo "FALLIDO" ;;
+            esac
+          }
+          {
+            echo "# Reporte de pruebas Terraform"
+            echo
+            echo "- Fecha UTC: $(date -u '+%Y-%m-%d %H:%M:%S')"
+            echo "- Commit: ${{ github.sha }}"
+            echo "- Evento: ${{ github.event_name }}"
+            echo "- Ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo
+            echo "| Prueba | Resultado |"
+            echo "|---|---|"
+            echo "| terraform fmt -check | $(resultado "$FMT_RESULT") |"
+            echo "| terraform init | $(resultado "$INIT_RESULT") |"
+            echo "| terraform validate | $(resultado "$VALIDATE_RESULT") |"
+            echo "| terraform test | $(resultado "$TEST_RESULT") |"
+            echo
+            echo "## Detalle de terraform test"
+            echo
+            echo '```'
+            cat ../../terraform-test.log 2>/dev/null || echo "Sin salida"
+            echo '```'
+            if [ -f ../../terraform-plan.log ]; then
+              echo
+              echo "## Resumen del plan"
+              echo
+              echo '```'
+              grep -E "Plan:|No changes|will be|must be replaced" ../../terraform-plan.log || echo "Sin cambios relevantes"
+              echo '```'
+            fi
+          } > ../../reporte-terraform.md
+          cat ../../reporte-terraform.md
+
+      - name: Generar reporte de costos
+        if: always()
+        run: |
+          python ../../scripts/terraform_cost_report.py \
+            --tf-dir . \
+            --plan-json ../../terraform-plan.json \
+            --output ../../reporte-costos.md
+
       - name: Subir reportes
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reportes-terraform-${{ github.run_number }}
           path: |
             reporte-terraform.md
             reporte-costos.md
+            terraform-test.log
+            terraform-plan.log
+          if-no-files-found: warn
           retention-days: 30
