@@ -44,4 +44,145 @@
         </mongodb:createIndex>
     </changeSet>
 
+    <!--
+        Validador de esquema de la coleccion users.
+        validationLevel=moderate y validationAction=warn: MongoDB registra
+        las diferencias pero NO rechaza escrituras, asi la aplicacion no se
+        interrumpe. failOnError=false evita detener el pipeline si el usuario
+        de Atlas no tiene permiso collMod (rol dbAdmin); en ese caso Liquibase
+        lo reintentara en la siguiente ejecucion.
+    -->
+    <changeSet id="006-users-schema-validator" author="juan-carlos" failOnError="false">
+        <comment>Validador JSON Schema (modo advertencia) para users</comment>
+        <mongodb:runCommand>
+            <mongodb:command>
+                {
+                    collMod: "users",
+                    validator: {
+                        $jsonSchema: {
+                            bsonType: "object",
+                            required: ["username", "password_hash", "role", "active"],
+                            properties: {
+                            username: { bsonType: "string", minLength: 3, description: "Nombre de usuario unico" },
+                            password_hash: { bsonType: "string", description: "Hash de la contrasena" },
+                            role: { enum: ["admin", "analyst"], description: "Rol del usuario" },
+                            active: { bsonType: "bool", description: "Usuario habilitado" },
+                            created_at: { bsonType: ["date", "string"] }
+                            }
+                        }
+                    },
+                    validationLevel: "moderate",
+                    validationAction: "warn"
+                }
+            </mongodb:command>
+        </mongodb:runCommand>
+    </changeSet>
+
+    <!--
+        Validador de esquema de la coleccion events.
+        validationLevel=moderate y validationAction=warn: MongoDB registra
+        las diferencias pero NO rechaza escrituras, asi la aplicacion no se
+        interrumpe. failOnError=false evita detener el pipeline si el usuario
+        de Atlas no tiene permiso collMod (rol dbAdmin); en ese caso Liquibase
+        lo reintentara en la siguiente ejecucion.
+    -->
+    <changeSet id="007-events-schema-validator" author="juan-carlos" failOnError="false">
+        <comment>Validador JSON Schema (modo advertencia) para events</comment>
+        <mongodb:runCommand>
+            <mongodb:command>
+                {
+                    collMod: "events",
+                    validator: {
+                        $jsonSchema: {
+                            bsonType: "object",
+                            required: ["user_id", "operation", "collection", "records_affected", "success", "timestamp"],
+                            properties: {
+                            event_id: { bsonType: "string" },
+                            user_id: { bsonType: "string" },
+                            operation: { enum: ["READ", "INSERT", "UPDATE", "DELETE"] },
+                            collection: { bsonType: "string" },
+                            records_affected: { bsonType: ["int", "long", "double"], minimum: 0 },
+                            success: { bsonType: "bool" },
+                            timestamp: { bsonType: ["date", "string"] },
+                            anomaly_score: { bsonType: ["int", "long", "double"], minimum: 0, maximum: 100 },
+                            severity: { enum: ["low", "medium", "high", "critical", null] }
+                            }
+                        }
+                    },
+                    validationLevel: "moderate",
+                    validationAction: "warn"
+                }
+            </mongodb:command>
+        </mongodb:runCommand>
+    </changeSet>
+
+    <!--
+        Validador de esquema de la coleccion alerts.
+        validationLevel=moderate y validationAction=warn: MongoDB registra
+        las diferencias pero NO rechaza escrituras, asi la aplicacion no se
+        interrumpe. failOnError=false evita detener el pipeline si el usuario
+        de Atlas no tiene permiso collMod (rol dbAdmin); en ese caso Liquibase
+        lo reintentara en la siguiente ejecucion.
+    -->
+    <changeSet id="008-alerts-schema-validator" author="juan-carlos" failOnError="false">
+        <comment>Validador JSON Schema (modo advertencia) para alerts</comment>
+        <mongodb:runCommand>
+            <mongodb:command>
+                {
+                    collMod: "alerts",
+                    validator: {
+                        $jsonSchema: {
+                            bsonType: "object",
+                            required: ["alert_id", "user_id", "score", "severity", "status"],
+                            properties: {
+                            alert_id: { bsonType: "string" },
+                            user_id: { bsonType: "string" },
+                            score: { bsonType: ["int", "long", "double"], minimum: 0, maximum: 100 },
+                            severity: { enum: ["low", "medium", "high", "critical"] },
+                            status: { enum: ["pending", "reviewed", "resolved"] },
+                            types: { bsonType: "array" },
+                            created_at: { bsonType: ["date", "string"] }
+                            }
+                        }
+                    },
+                    validationLevel: "moderate",
+                    validationAction: "warn"
+                }
+            </mongodb:command>
+        </mongodb:runCommand>
+    </changeSet>
+
+    <!--
+        Validador de esquema de la coleccion integration_history.
+        validationLevel=moderate y validationAction=warn: MongoDB registra
+        las diferencias pero NO rechaza escrituras, asi la aplicacion no se
+        interrumpe. failOnError=false evita detener el pipeline si el usuario
+        de Atlas no tiene permiso collMod (rol dbAdmin); en ese caso Liquibase
+        lo reintentara en la siguiente ejecucion.
+    -->
+    <changeSet id="009-integration-history-schema-validator" author="juan-carlos" failOnError="false">
+        <comment>Validador JSON Schema (modo advertencia) para integration_history</comment>
+        <mongodb:runCommand>
+            <mongodb:command>
+                {
+                    collMod: "integration_history",
+                    validator: {
+                        $jsonSchema: {
+                            bsonType: "object",
+                            required: ["alert_id", "provider", "created_at"],
+                            properties: {
+                            alert_id: { bsonType: "string" },
+                            provider: { bsonType: "string" },
+                            executed_by: { bsonType: "string" },
+                            created_at: { bsonType: ["date", "string"] }
+                            }
+                        }
+                    },
+                    validationLevel: "moderate",
+                    validationAction: "warn"
+                }
+            </mongodb:command>
+        </mongodb:runCommand>
+    </changeSet>
+
 </databaseChangeLog>

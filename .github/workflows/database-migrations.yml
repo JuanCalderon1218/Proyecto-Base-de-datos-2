@@ -18,6 +18,11 @@ jobs:
     name: Validar y aplicar changelog MongoDB
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        # bash con pipefail: si Maven falla dentro de "| tee", el paso falla.
+        shell: bash
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
@@ -68,13 +73,16 @@ jobs:
           PY
 
       - name: Validar changelog
-        run: mvn -B -f database/liquibase/pom.xml liquibase:validate
+        id: validate
+        run: mvn -B -f database/liquibase/pom.xml liquibase:validate | tee liquibase-validate.log
 
       - name: Aplicar migraciones Liquibase
-        run: mvn -B -f database/liquibase/pom.xml liquibase:update
+        id: update
+        run: mvn -B -f database/liquibase/pom.xml liquibase:update | tee liquibase-update.log
 
       - name: Comprobar estado de migraciones
-        run: mvn -B -f database/liquibase/pom.xml liquibase:status
+        id: status
+        run: mvn -B -f database/liquibase/pom.xml liquibase:status | tee liquibase-status.log
 
       - name: Configurar Python para verificacion
         uses: actions/setup-python@v5
@@ -85,13 +93,27 @@ jobs:
         run: pip install pymongo==4.18.1 dnspython==2.8.0
 
       - name: Verificar colecciones e indices
+        id: verify
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
           MONGO_DB: anomaly_detector
         run: python scripts/verify_liquibase_migrations.py
 
       - name: Generar reporte de ejecucion
+        if: always()
+        env:
+          VALIDATE_RESULT: ${{ steps.validate.outcome }}
+          UPDATE_RESULT: ${{ steps.update.outcome }}
+          STATUS_RESULT: ${{ steps.status.outcome }}
+          VERIFY_RESULT: ${{ steps.verify.outcome }}
         run: |
+          resultado() {
+            case "$1" in
+              success) echo "SUPERADO" ;;
+              skipped) echo "OMITIDO" ;;
+              *) echo "FALLIDO" ;;
+            esac
+          }
           {
             echo "# Reporte de migraciones MongoDB con Liquibase"
             echo
@@ -99,31 +121,47 @@ jobs:
             echo "- Repositorio: ${{ github.repository }}"
             echo "- Rama: ${{ github.ref_name }}"
             echo "- Commit: ${{ github.sha }}"
+            echo "- Ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             echo "- Base de datos: anomaly_detector"
-            echo "- MongoDB Atlas observado: 8.0.37"
-            echo "- Liquibase: 5.0.4"
-            echo "- Extension MongoDB: 5.0.4"
-            echo "- Resultado de validacion: SUPERADO"
-            echo "- Resultado de update: SUPERADO"
-            echo "- Resultado de status: SUPERADO"
-            echo "- Verificacion de colecciones e indices: SUPERADA"
+            echo "- Liquibase / extension MongoDB: 5.0.4"
             echo
-            echo "## Cambios administrados"
+            echo "| Paso | Resultado |"
+            echo "|---|---|"
+            echo "| liquibase:validate | $(resultado "$VALIDATE_RESULT") |"
+            echo "| liquibase:update | $(resultado "$UPDATE_RESULT") |"
+            echo "| liquibase:status | $(resultado "$STATUS_RESULT") |"
+            echo "| Verificacion de colecciones, indices y validadores | $(resultado "$VERIFY_RESULT") |"
             echo
-            echo "- Indice unico users.username"
-            echo "- Indice events.user_id + timestamp"
-            echo "- Indice alerts.user_id + created_at"
-            echo "- Indice sessions.username + started_at"
-            echo "- Indice integration_history.alert_id + created_at"
+            echo "## ChangeSets definidos"
+            echo
+            grep -o 'changeSet id="[^"]*"' database/liquibase/changelog/db.changelog-master.xml \
+              | sed 's/changeSet id="\(.*\)"/- \1/'
+            echo
+            echo "## Salida de liquibase:update (resumen)"
+            echo
+            echo '```'
+            grep -iE "changeset|update summary|run:|previously run|filtered out|total change sets|ran successfully|error|warn" liquibase-update.log 2>/dev/null | tail -n 40 || echo "Sin salida"
+            echo '```'
+            echo
+            echo "## Salida de liquibase:status"
+            echo
+            echo '```'
+            grep -iE "changeset|undeployed|up to date|has not been applied|is up to date" liquibase-status.log 2>/dev/null | tail -n 20 || echo "Sin salida"
+            echo '```'
             echo
             echo "El changelog no contiene operaciones DROP ni eliminacion de documentos."
+            echo "Los validadores usan validationAction=warn: no rechazan escrituras de la aplicacion."
           } > liquibase-report.md
+          cat liquibase-report.md
 
       - name: Subir reportes de migracion
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: liquibase-report-${{ github.run_number }}
           path: |
             liquibase-report.md
             liquibase-verification.md
+            liquibase-*.log
+          if-no-files-found: warn
           retention-days: 30

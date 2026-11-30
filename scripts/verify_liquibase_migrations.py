@@ -22,6 +22,11 @@ EXPECTED_INDEXES = {
     ],
 }
 
+# Colecciones con validador JSON Schema (changeSets 006-009).
+# Su verificacion es informativa: si el usuario de Atlas no tiene permiso
+# collMod, el validador queda pendiente pero el pipeline no falla.
+EXPECTED_VALIDATORS = ["users", "events", "alerts", "integration_history"]
+
 
 def normalize_keys(index):
     return dict(index["key"].items())
@@ -89,6 +94,29 @@ def main():
                 f"(unique={actual_unique})"
             )
 
+    report.extend(["", "## Validadores de esquema (informativo)", ""])
+    pending_validators = 0
+
+    for collection_name in EXPECTED_VALIDATORS:
+        info = next(
+            iter(database.list_collections(filter={"name": collection_name})),
+            None,
+        )
+        options = (info or {}).get("options", {})
+
+        if "validator" in options:
+            report.append(
+                f"- {collection_name}: OK "
+                f"(level={options.get('validationLevel', 'strict')}, "
+                f"action={options.get('validationAction', 'error')})"
+            )
+        else:
+            pending_validators += 1
+            report.append(
+                f"- {collection_name}: PENDIENTE "
+                "(revisar permiso collMod del usuario de Atlas)"
+            )
+
     client.close()
 
     if failures:
@@ -99,6 +127,10 @@ def main():
         result = "SUPERADO"
 
     report.extend(["", f"Resultado: {result}"])
+    report.append(
+        f"Validadores aplicados: "
+        f"{len(EXPECTED_VALIDATORS) - pending_validators}/{len(EXPECTED_VALIDATORS)}"
+    )
     output = "\n".join(report)
 
     with open("liquibase-verification.md", "w", encoding="utf-8") as file:
