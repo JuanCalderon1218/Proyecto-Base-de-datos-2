@@ -315,10 +315,13 @@ Los secretos reales no se almacenan en el repositorio. Se gestionan mediante var
 
 | Workflow | Objetivo |
 |---|---|
-| Documentación técnica - GitHub Pages | Genera y publica documentación técnica |
-| Backup automático MongoDB | Genera copias de seguridad y un reporte como artifact |
-| Release y despliegue Render | Crea releases y dispara el despliegue en Render |
+| Terraform infraestructura y costos | Valida y prueba Terraform (`terraform test`), administra el Web Service y el Key Value de Render y genera reportes de pruebas y costos |
+| Migraciones MongoDB con Liquibase | Aplica índices y validadores de esquema con Liquibase y genera el reporte de ejecuciones |
+| Backup cifrado y restauración MongoDB | Respaldo diario cifrado (AES-256), restauración de prueba en base aislada y reporte |
+| Release y despliegue Render | Crea el release, despliega en el Web Service administrado por Terraform y verifica `/health` |
 | Documentación automática README | Regenera este README, diccionario y diagramas |
+| Documentación técnica - GitHub Pages | Genera y publica la referencia técnica de clases, métodos y propiedades |
+| Calidad de código Python | Compila el código y ejecuta las pruebas unitarias |
 
 ## Ejecución local
 
