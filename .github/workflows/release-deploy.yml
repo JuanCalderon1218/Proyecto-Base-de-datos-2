@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version del release (ejemplo: 1.0.0)"
+        description: "Version del release (ejemplo: 1.2.0)"
         required: true
-        default: "1.0.0"
+        default: "1.2.0"
 
 permissions:
   contents: write
@@ -16,38 +16,104 @@ jobs:
     name: Crear release y desplegar
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        shell: bash
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Crear GitHub Release
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verificar que la version no exista
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
-          gh release create "v$VERSION"             --target "${{ github.sha }}"             --title "Detector de Anomalias NoSQL v$VERSION"             --generate-notes
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "El release v$VERSION ya existe. Usa un numero de version nuevo."
+            exit 1
+          fi
 
-      - name: Desplegar en Render
+      - name: Crear GitHub Release
+        id: release
         env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          curl --fail --show-error --silent             --request POST             "$RENDER_DEPLOY_HOOK_URL"
-
-      - name: Generar reporte de despliegue
-        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
         run: |
-          echo "# Reporte de Release y Despliegue" > reporte-release.md
-          echo "" >> reporte-release.md
-          echo "- Version: v$VERSION" >> reporte-release.md
-          echo "- Commit: ${{ github.sha }}" >> reporte-release.md
-          echo "- Rama: ${{ github.ref_name }}" >> reporte-release.md
-          echo "- Estado del workflow: COMPLETADO" >> reporte-release.md
-          echo "- Destino: Render" >> reporte-release.md
+          gh release create "v$VERSION" \
+            --target "${{ github.sha }}" \
+            --title "Detector de Anomalias NoSQL v$VERSION" \
+            --generate-notes
+
+      # Despliega en el Web Service importado y administrado por Terraform
+      # (render_web_service.app, secreto RENDER_SERVICE_ID), espera el estado
+      # live y verifica /health.
+      - name: Desplegar en la infraestructura aprovisionada
+        id: deploy
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          DEPLOY_OUTPUT: deploy-result.json
+        run: python scripts/render_deploy.py
+
+      - name: Generar reporte de despliegue
+        if: always()
+        env:
+          VERSION: ${{ inputs.version }}
+          RELEASE_RESULT: ${{ steps.release.outcome }}
+          DEPLOY_RESULT: ${{ steps.deploy.outcome }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          data = {}
+          if Path("deploy-result.json").is_file():
+              data = json.loads(Path("deploy-result.json").read_text(encoding="utf-8"))
+
+          def estado(valor):
+              return {"success": "SUPERADO", "skipped": "OMITIDO"}.get(valor, "FALLIDO")
+
+          lineas = [
+              "# Reporte de Release y Despliegue",
+              "",
+              f"- Version: v{os.environ['VERSION']}",
+              "- Commit: ${{ github.sha }}",
+              "- Rama: ${{ github.ref_name }}",
+              "- Ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+              "",
+              "| Paso | Resultado |",
+              "|---|---|",
+              f"| Creacion del release | {estado(os.environ['RELEASE_RESULT'])} |",
+              f"| Despliegue en Render | {estado(os.environ['DEPLOY_RESULT'])} |",
+              f"| Health check /health | {data.get('health', 'NO EJECUTADO')} |",
+              "",
+              "## Destino (infraestructura administrada por Terraform)",
+              "",
+              "- Recurso Terraform: render_web_service.app",
+              f"- Servicio: {data.get('service_name', '-')}",
+              f"- URL: {data.get('url', '-')}",
+              f"- Deploy ID: {data.get('deploy_id', '-')}",
+              f"- Estado final del deploy: {data.get('deploy_status', '-')}",
+              f"- Commit desplegado: {data.get('commit', '-')}",
+          ]
+          Path("reporte-release.md").write_text("\n".join(lineas) + "\n", encoding="utf-8")
+          print("\n".join(lineas))
+          PY
 
       - name: Subir reporte
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reporte-release-v${{ inputs.version }}
-          path: reporte-release.md
+          path: |
+            reporte-release.md
+            deploy-result.json
+          if-no-files-found: warn
           retention-days: 30
