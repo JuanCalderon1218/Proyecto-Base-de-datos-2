@@ -11,15 +11,18 @@ El sistema recibe eventos de operaciones, aplica **cinco reglas** de detección 
 ## Arquitectura actual
 
 ```text
-MongoDB Atlas (base monitoreada)  -- Change Streams --> Agente de monitoreo (Render)
-                                                             |
-Simulador o extensión de VS Code -- POST /events ------------+--> FastAPI (Render)
-                                                                   |
-                                                          Motor de detección
-                                                                   |
-                                            MongoDB Atlas: events / alerts / history
-                                                                   |
-                                         Discord (alertas nuevas) / GitHub Issues (HIGH+)
+Base del cliente (MongoDB Atlas) -- Change Streams --> Agente de monitoreo --+
+                                                                             |
+Simulador ------------------------------- POST /events ----------------------+--> FastAPI (Render)
+                                                                                    |
+                                                                           Motor de detección
+                                                                                    |
+                                                         MongoDB Atlas: events / alerts / history
+                                                                                    |
+                                       Integraciones (3):
+                                       - Discord ............ aviso automático de alerta nueva
+                                       - GitHub Issues ...... incidencia automática HIGH/CRITICAL
+                                       - Extensión VS Code .. consulta y pruebas vía REST + JWT / API Key
 ```
 
 La aplicación web, el backend y el **agente de monitoreo en vivo** se encuentran en Render: el agente se ejecuta en segundo plano dentro del servicio FastAPI y retoma los cambios pendientes con su *resume token* tras un reinicio ([Monitoreo en vivo](monitoreo.md)). Change Streams informa sobre INSERT, UPDATE y DELETE; READ y operaciones fallidas requieren instrumentación o eventos de prueba.

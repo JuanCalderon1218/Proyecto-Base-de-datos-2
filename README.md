@@ -47,16 +47,27 @@ Desarrollar un sistema web inteligente para detectar anomalías y comportamiento
 
 ```mermaid
 flowchart LR
-    DBMON[(MongoDB Atlas: colección monitoreada)] -->|Change Streams| AGENTE[Agente de monitoreo en Render]
-    AGENTE -->|POST events + API Key| API[FastAPI en Render]
-    SIM[Simulador] -->|POST events + API Key| API
-    VSC[Extensión VS Code] -->|REST + JWT o API Key| API
-    WEB[Dashboard web] <-->|HTTPS + JWT| API
-    API --> MOTOR[Motor de detección]
-    MOTOR --> REG[(MongoDB Atlas: eventos y alertas)]
-    API --> INTEG[Integraciones automáticas]
-    INTEG --> DISCORD[Discord]
-    INTEG --> ISSUES[GitHub Issues: HIGH y CRITICAL]
+    subgraph RENDER["Render"]
+        AGENTE["Agente de<br/>monitoreo"]
+        API["FastAPI"]
+        MOTOR["Motor de<br/>detección"]
+    end
+
+    subgraph INTEG["Integraciones (3)"]
+        DISCORD["Discord<br/>alerta nueva"]
+        ISSUES["GitHub Issues<br/>HIGH y CRITICAL"]
+        VSC["Extensión VS Code<br/>NoSQL Anomaly Monitor"]
+    end
+
+    CLIENTE[("Base del cliente<br/>MongoDB Atlas")] -->|Change Streams| AGENTE
+    AGENTE -->|POST /events| API
+    SIM["Simulador"] -->|POST /events| API
+    WEB["Dashboard web"] <-->|HTTPS + JWT| API
+    API --> MOTOR
+    MOTOR --> REG[("Detector<br/>MongoDB Atlas")]
+    MOTOR -->|automática| DISCORD
+    MOTOR -->|automática| ISSUES
+    VSC <-->|REST + JWT / API Key| API
 ```
 
 ## Estructura principal
@@ -259,14 +270,25 @@ flowchart TB
     ROUTES[API Routes]
     DETECTION[Motor de Detección]
     ALERTS[Servicio de Alertas]
+    MONITOR[Agente de monitoreo en vivo]
     DB[(MongoDB Atlas)]
     SIM[Simulador]
 
+    subgraph INTEG["Integraciones (3)"]
+        DISCORD[Discord]
+        ISSUES[GitHub Issues]
+        VSC[Extensión VS Code]
+    end
+
     UI --> ROUTES
+    VSC --> ROUTES
     ROUTES --> AUTH
     SIM --> ROUTES
+    MONITOR --> ROUTES
     ROUTES --> DETECTION
     DETECTION --> ALERTS
+    ALERTS --> DISCORD
+    ALERTS --> ISSUES
     ROUTES --> DB
     DETECTION --> DB
     ALERTS --> DB
@@ -277,13 +299,16 @@ flowchart TB
 ```mermaid
 flowchart LR
     USER[Usuario / Docente] -->|HTTPS| RENDER[Render Web Service]
+    DEV[VS Code con la extensión] -->|HTTPS + JWT / API Key| RENDER
     SIMPC[PC con simulador] -->|HTTPS + API Key| RENDER
     RENDER -->|TLS| ATLAS[(MongoDB Atlas)]
     CLIENTE[(Base del cliente en Atlas)] -->|Change Streams, solo lectura| RENDER
-    ACTIONS -->|Ping cada 10 min| RENDER
+    RENDER -->|Webhook| DISCORD[Discord]
+    RENDER -->|API REST| ISSUES[GitHub Issues]
 
     GITHUB[GitHub Repository] --> ACTIONS[GitHub Actions]
     ACTIONS -->|Release + Render API| RENDER
+    ACTIONS -->|Ping cada 10 min| RENDER
     ACTIONS -->|Backup seguro| ATLAS
     ACTIONS --> PAGES[GitHub Pages]
 ```
