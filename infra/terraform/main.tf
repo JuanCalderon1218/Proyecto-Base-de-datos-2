@@ -46,15 +46,13 @@ resource "render_web_service" "app" {
     # Nunca destruir ni reemplazar el servicio en produccion.
     prevent_destroy = true
 
-    # Las variables de entorno (MONGO_URI, SECRET_KEY, EVENT_API_KEY...)
-    # se gestionan en el panel de Render y no se guardan en Git.
-    # Terraform las ignora para no borrarlas ni sobrescribirlas.
-    # environment_id: el servicio pertenece al proyecto de Render
-    # "My project / Production"; Terraform no debe sacarlo de ahi.
-    ignore_changes = [
-      env_vars,
-      secret_files,
-      environment_id,
-    ]
+    # En el plan Free de Render, la API rechaza cualquier actualizacion
+    # del servicio hecha por el proveedor ("maintenance mode can only be
+    # configured for non-free tier services"). Por eso Terraform administra
+    # el servicio importado (estado, outputs y destino del release) sin
+    # enviarle cambios. Ademas, asi nunca toca las variables de entorno
+    # (MONGO_URI, SECRET_KEY...) ni el proyecto de Render del servicio.
+    # Al pasar a un plan de pago se puede reducir esta lista.
+    ignore_changes = all
   }
 }
