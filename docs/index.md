@@ -11,7 +11,7 @@ El sistema recibe eventos de operaciones, aplica **cinco reglas** de detección 
 ## Arquitectura actual
 
 ```text
-MongoDB Atlas (base monitoreada)  -- Change Streams --> Agente Python local
+MongoDB Atlas (base monitoreada)  -- Change Streams --> Agente de monitoreo (Render)
                                                              |
 Simulador o extensión de VS Code -- POST /events ------------+--> FastAPI (Render)
                                                                    |
@@ -22,7 +22,7 @@ Simulador o extensión de VS Code -- POST /events ------------+--> FastAPI (Rend
                                          Discord (alertas nuevas) / GitHub Issues (HIGH+)
 ```
 
-La aplicación web y el backend se encuentran en Render. **El agente local es un proceso separado:** debe permanecer ejecutándose para observar cambios reales. Change Streams informa sobre INSERT, UPDATE y DELETE; READ y operaciones fallidas requieren instrumentación o eventos de prueba.
+La aplicación web, el backend y el **agente de monitoreo en vivo** se encuentran en Render: el agente se ejecuta en segundo plano dentro del servicio FastAPI y retoma los cambios pendientes con su *resume token* tras un reinicio ([Monitoreo en vivo](monitoreo.md)). Change Streams informa sobre INSERT, UPDATE y DELETE; READ y operaciones fallidas requieren instrumentación o eventos de prueba.
 
 ## Componentes principales
 
@@ -32,7 +32,7 @@ La aplicación web y el backend se encuentran en Render. **El agente local es un
 | **Motor de detección** | Cinco reglas y cálculo de Score/severidad. |
 | **MongoDB Atlas** | Persistencia de usuarios, eventos, alertas e historial. |
 | **Dashboard web** | Consulta y seguimiento de anomalías. |
-| **Agente Python** | Observa cambios reales mediante MongoDB Change Streams. |
+| **Agente de monitoreo** | Observa en la nube los cambios reales de la base del cliente mediante MongoDB Change Streams. |
 | **Discord** | Notifica cuando se crea una alerta nueva. |
 | **GitHub Issues** | Registra incidencias automáticas para HIGH o CRITICAL. |
 | **NoSQL Anomaly Monitor** | Extensión VS Code para consultar y enviar eventos de prueba a la API. |

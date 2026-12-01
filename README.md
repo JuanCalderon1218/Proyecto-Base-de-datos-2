@@ -47,7 +47,7 @@ Desarrollar un sistema web inteligente para detectar anomalías y comportamiento
 
 ```mermaid
 flowchart LR
-    DBMON[(MongoDB Atlas: colección monitoreada)] -->|Change Streams| AGENTE[Agente Python local]
+    DBMON[(MongoDB Atlas: colección monitoreada)] -->|Change Streams| AGENTE[Agente de monitoreo en Render]
     AGENTE -->|POST events + API Key| API[FastAPI en Render]
     SIM[Simulador] -->|POST events + API Key| API
     VSC[Extensión VS Code] -->|REST + JWT o API Key| API
@@ -68,6 +68,7 @@ backend/
     config/        Configuración del sistema
     database/      Conexión a MongoDB
     detection/     Motor y reglas de anomalías
+    monitor/       Agente de monitoreo en vivo (Change Streams)
     routes/        Endpoints REST
     schemas/       Modelos Pydantic
     services/      Servicios de alertas
@@ -152,6 +153,14 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 | `error` | string/null | Motivo de omisión o error, cuando corresponde |
 | `executed_by` | string | system o usuario que invocó la integración |
 | `created_at` | datetime | Momento de ejecución registrado en UTC |
+
+### Colección `monitor_state`
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `_id` | string | Identificador fijo del estado: change_stream |
+| `resume_token` | object | Último resume token procesado de MongoDB Change Streams |
+| `updated_at` | datetime | Fecha de la última actualización del token en UTC |
 
 
 ## Diagrama lógico de entidades
@@ -270,9 +279,11 @@ flowchart LR
     USER[Usuario / Docente] -->|HTTPS| RENDER[Render Web Service]
     SIMPC[PC con simulador] -->|HTTPS + API Key| RENDER
     RENDER -->|TLS| ATLAS[(MongoDB Atlas)]
+    CLIENTE[(Base del cliente en Atlas)] -->|Change Streams, solo lectura| RENDER
+    ACTIONS -->|Ping cada 10 min| RENDER
 
     GITHUB[GitHub Repository] --> ACTIONS[GitHub Actions]
-    ACTIONS -->|Deploy Hook| RENDER
+    ACTIONS -->|Release + Render API| RENDER
     ACTIONS -->|Backup seguro| ATLAS
     ACTIONS --> PAGES[GitHub Pages]
 ```
@@ -382,7 +393,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 4. Enviar la prueba sintética DELETE de 1 500 registros: **MASS_DELETE, Score 75, CRITICAL**.
 5. Comprobar el evento `EVT-7F5D97E3`, la alerta `ALT-ED529A2F`, la notificación **Discord sent** y la incidencia **GitHub created** ([Issue #6](https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/issues/6)).
 
-**Alcance:** las pruebas enviadas desde VS Code **no borran documentos reales**; registran eventos de prueba en la API. El agente Python separado utiliza **MongoDB Change Streams** para observar inserciones, actualizaciones y eliminaciones reales; las lecturas y operaciones fallidas requieren eventos instrumentados o simulados. El agente de pruebas continúa ejecutándose desde la PC mientras no se despliegue como servicio permanente.
+**Alcance:** las pruebas enviadas desde VS Code **no borran documentos reales**; registran eventos de prueba en la API. El **agente de monitoreo en vivo** (`backend/app/monitor/`) se ejecuta en la nube, dentro del servicio de Render, y utiliza **MongoDB Change Streams** para observar inserciones, actualizaciones y eliminaciones reales de la base del cliente con un usuario de solo lectura; guarda el *resume token* para no perder cambios tras un reinicio. Las lecturas y operaciones fallidas requieren eventos instrumentados o simulados. Detalle: [Monitoreo en vivo](docs/monitoreo.md).
 
 **Publicación:** la extensión funciona instalada por VSIX; el publicador del Marketplace es `calderonmango`. La disponibilidad pública debe comprobarse en Microsoft, sin asumir que la revisión ya terminó.
 

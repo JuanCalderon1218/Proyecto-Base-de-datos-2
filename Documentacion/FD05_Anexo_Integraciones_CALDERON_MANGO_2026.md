@@ -49,12 +49,12 @@ GitHub Actions continúa siendo la herramienta de integración continua, documen
 - El panel usa credenciales de usuario y JWT para consultar las rutas protegidas.
 - Los envíos de prueba utilizan una API Key específica en el encabezado `X-API-Key`.
 - La extensión almacena credenciales mediante el almacén seguro de VS Code (`SecretStorage`); no se incluyen secretos en el repositorio.
-- El agente Change Streams que observa cambios reales se ejecuta separadamente y necesita permanecer activo. No puede observar lecturas ni errores de aplicación sin instrumentación adicional.
+- El agente Change Streams que observa cambios reales se ejecuta en la nube, dentro del servicio de Render, y conserva su *resume token* en la colección `monitor_state`. No puede observar lecturas ni errores de aplicación sin instrumentación adicional.
 - Los servicios externos pueden fallar sin invalidar el registro de la anomalía; su resultado se guarda cuando es posible en `integration_history`.
 
 ## 6. Resultado y trabajo futuro
 
-Las pruebas permitieron comprobar la comunicación **VS Code → FastAPI → motor → MongoDB → Discord/GitHub** y el monitoreo de cambios reales desde Atlas mediante un agente separado. Como mejora futura se plantea hospedar el agente en un servicio permanente y extender la instrumentación a operaciones READ y fallos reales. La publicación pública de la extensión debe verificarse por separado en el Marketplace.
+Las pruebas permitieron comprobar la comunicación **VS Code → FastAPI → motor → MongoDB → Discord/GitHub** y el monitoreo de cambios reales desde Atlas mediante el agente de monitoreo en vivo desplegado en Render. Como mejora futura se plantea un servicio dedicado 24/7 con soporte multi-cliente y extender la instrumentación a operaciones READ y fallos reales. La publicación pública de la extensión debe verificarse por separado en el Marketplace.
 
 ## 7. Repositorios y consulta
 

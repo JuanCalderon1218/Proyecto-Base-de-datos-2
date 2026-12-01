@@ -87,7 +87,7 @@ Los eventos enviados desde la extensión son **sintéticos**, por lo tanto **no 
 
 ## Limitaciones y siguientes pasos
 
-- El agente Change Streams requiere estar activo; actualmente se ejecuta desde la PC de prueba. No es un servicio permanente en la nube.
+- El agente Change Streams se ejecuta en la nube dentro del servicio de Render; en el plan Free se mantiene activo con un ping programado cada 10 minutos y retoma los cambios pendientes con su *resume token*.
 - MongoDB Change Streams no registra lecturas ni fallos de aplicación: esas acciones requieren instrumentación o simulación.
 - Las notificaciones pueden crear mensajes e incidencias reales, incluso cuando el evento de origen es simulado. No repetir pruebas críticas innecesariamente.
 - La disponibilidad pública de la extensión depende de la validación del Microsoft Marketplace, independiente de que funcione localmente.
