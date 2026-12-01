@@ -49,9 +49,12 @@ resource "render_web_service" "app" {
     # Las variables de entorno (MONGO_URI, SECRET_KEY, EVENT_API_KEY...)
     # se gestionan en el panel de Render y no se guardan en Git.
     # Terraform las ignora para no borrarlas ni sobrescribirlas.
+    # environment_id: el servicio pertenece al proyecto de Render
+    # "My project / Production"; Terraform no debe sacarlo de ahi.
     ignore_changes = [
       env_vars,
       secret_files,
+      environment_id,
     ]
   }
 }
