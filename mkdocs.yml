@@ -9,6 +9,7 @@ theme:
 nav:
   - Inicio: index.md
   - Integraciones y evidencias: integraciones.md
+  - Monitoreo en vivo: monitoreo.md
   - Referencia técnica automática: referencia_api.md
 
 markdown_extensions:

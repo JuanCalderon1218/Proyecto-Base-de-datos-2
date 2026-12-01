@@ -353,6 +353,7 @@ Los secretos reales no se almacenan en el repositorio. Se gestionan mediante var
 | Documentación automática README | Regenera este README, diccionario y diagramas |
 | Documentación técnica - GitHub Pages | Genera y publica la referencia técnica de clases, métodos y propiedades |
 | Calidad de código Python | Compila el código y ejecuta las pruebas unitarias |
+| Mantener activo el monitoreo | Consulta `/health` cada 10 minutos para que el agente de monitoreo en vivo no se suspenda |
 
 ## Ejecución local
 

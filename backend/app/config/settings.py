@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     github_repo: str = "JuanCalderon1218/Proyecto-Base-de-datos-2"
     discord_webhook_url: str | None = None
 
+    # Monitoreo en vivo de la base del cliente (opcional).
+    # Si SOURCE_MONGO_URI esta vacio, el agente no se inicia.
+    source_mongo_uri: str | None = None
+    source_db: str = "empresa_demo"
+    source_collections: str = ""
+    monitor_default_user: str = "usuario_monitor"
+    monitor_batch_idle_seconds: float = 2.0
+    monitor_batch_max_seconds: float = 10.0
+    monitor_event_api_url: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

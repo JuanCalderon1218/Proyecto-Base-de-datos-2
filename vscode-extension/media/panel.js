@@ -38,6 +38,18 @@
       li.appendChild(sm);list.appendChild(li);
     }
   }
+  function renderMonitor(m) {
+    const stats=$('liveStats');stats.replaceChildren();
+    const live=!!(m&&m.enabled&&m.connected);
+    $('liveDot').className='dot '+(live?'green':(m&&m.enabled?'amber':'off'));
+    if(!m){setText('liveState','Estado no disponible.');return;}
+    if(!m.enabled){setText('liveState','Desactivado');setText('liveDetail',m.message||'Configura SOURCE_MONGO_URI en el servidor.');return;}
+    setText('liveState',live?'Activo · vigilando cambios reales':'Reconectando…');
+    setText('liveDetail',live?'Cada INSERT, UPDATE o DELETE de la base del cliente se analiza automáticamente.':(m.last_error||'Esperando conexión con la base del cliente.'));
+    const fmt=v=>v?new Date(v).toLocaleString('es-PE'):'—';
+    const rows=[['Base vigilada',m.database],['Colecciones',(m.collections||[]).join(', ')],['Cambios detectados',m.changes_seen],['Lotes enviados al detector',m.batches_sent],['Último cambio',fmt(m.last_change_at)]];
+    for(const [k,v] of rows){const li=document.createElement('li');li.textContent=k;const sm=document.createElement('small');sm.textContent=String(v==null?'—':v);li.appendChild(sm);stats.appendChild(li);}
+  }
   const commands = {refresh:'refresh',health:'health',configure:'configure',key:'key',login:'login',logout:'logout',issues:'issues',dashboard:'dashboard'};
   for (const [id,action] of Object.entries(commands)) $(id).addEventListener('click',()=>send(action));
   for(const b of document.querySelectorAll('[data-preset]')) b.addEventListener('click',()=>send('preset',{kind:b.dataset.preset}));
@@ -52,7 +64,7 @@
     if(msg.type==='data'){
       setText('evTotal',msg.summary?.events?.total);setText('evAnom',msg.summary?.events?.anomalous);
       setText('alTotal',msg.summary?.alerts?.total);setText('alCritical',msg.summary?.alerts?.critical);
-      renderAlerts(msg.alerts);renderEvents(msg.events);renderHistory(msg.history);
+      renderAlerts(msg.alerts);renderEvents(msg.events);renderHistory(msg.history);renderMonitor(msg.monitor);
       notice('Datos actualizados desde FastAPI. Sesión autenticada.','success');
     }
     if(msg.type==='result'){

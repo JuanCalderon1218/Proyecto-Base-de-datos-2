@@ -41,6 +41,10 @@ from backend.app.routes.integrations import (
 from backend.app.observability import dashboard_cache, logger, metrics, should_track_request
 from backend.app.auth.security import require_roles
 from backend.app.config.settings import settings
+from backend.app.auth.security import get_current_user
+from backend.app.monitor.agent import DISABLED_STATUS, build_monitor
+
+live_monitor = None
 
 
 @asynccontextmanager
@@ -77,7 +81,17 @@ async def lifespan(app: FastAPI):
         ]
     )
 
+    # Monitoreo en vivo: solo se activa si SOURCE_MONGO_URI esta configurado.
+    global live_monitor
+    live_monitor = build_monitor(settings, database, logger)
+    if live_monitor is not None:
+        live_monitor.start()
+        logger.info("Monitoreo en vivo iniciado")
+
     yield
+
+    if live_monitor is not None:
+        await live_monitor.stop()
 
     await dashboard_cache.close()
     await client.close()
@@ -199,6 +213,16 @@ async def health_check():
     return {
         "status": "ok"
     }
+
+
+@app.get("/monitor/status")
+async def monitor_status(
+    current_user=Depends(get_current_user),
+):
+    """Estado del agente de monitoreo en vivo (sin credenciales)."""
+    if live_monitor is None:
+        return DISABLED_STATUS
+    return live_monitor.status
 
 
 @app.get("/metrics")

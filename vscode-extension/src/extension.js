@@ -12,6 +12,7 @@ function activate(context) {
   let panel;
   let lastAlerts=[];
   let lastSummary;
+  let lastMonitor;
   const emitter=new vscode.EventEmitter();
   const log=vscode.window.createOutputChannel('NoSQL Anomaly Monitor');
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,70);
@@ -83,7 +84,7 @@ function activate(context) {
     const token=await context.secrets.get(JWT_SECRET);
     if(token){try{await api('/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${token}`},timeout:8000});}catch{log.appendLine('Logout local; la sesión remota podría haber expirado.');}}
     await context.secrets.delete(JWT_SECRET);
-    lastAlerts=[];lastSummary=undefined;emitter.fire();
+    lastAlerts=[];lastSummary=undefined;lastMonitor=undefined;emitter.fire();
     if(panel)void panel.webview.postMessage({type:'data',summary:null,alerts:[],events:[],history:[]});
     notify('Sesión cerrada. La API Key de eventos permanece guardada.','success');
   }
@@ -94,7 +95,8 @@ function activate(context) {
       api('/dashboard/summary',{headers,timeout:30000}),
       api('/alerts?limit=25',{headers,timeout:30000}),
       api('/events?limit=25',{headers,timeout:30000}),
-      api('/integrations/history',{headers,timeout:30000})
+      api('/integrations/history',{headers,timeout:30000}),
+      api('/monitor/status',{headers,timeout:30000})
     ]);
     if(results.slice(0,3).every(r=>r.status==='rejected')) throw results[0].reason;
     const val=i=>results[i].status==='fulfilled'?results[i].value:undefined;
@@ -102,8 +104,9 @@ function activate(context) {
     lastSummary=val(0);lastAlerts=Array.isArray(val(1))?val(1):[];
     const events=Array.isArray(val(2))?val(2):[];
     const history=Array.isArray(val(3))?val(3):[];
+    lastMonitor=val(4);
     emitter.fire();
-    if(panel)void panel.webview.postMessage({type:'data',summary:lastSummary,alerts:lastAlerts,events,history});
+    if(panel)void panel.webview.postMessage({type:'data',summary:lastSummary,alerts:lastAlerts,events,history,monitor:lastMonitor});
     if(errors.length)notify('Actualización parcial. '+errors.join(' | '),'error');
     else notify('Alertas y eventos actualizados correctamente.','success');
   }
@@ -200,6 +203,13 @@ function activate(context) {
         item('Guardar API Key','setApiKey','key'),item('Configurar URL','setApiUrl','gear'),
         item('Enviar evento normal','sendNormal','play'),item('Enviar prueba CRITICAL','sendCritical','warning'),
         item('Abrir GitHub Issues','openIssues','github')];
+      if(lastMonitor){
+        const live=lastMonitor.enabled&&lastMonitor.connected;
+        const label=live?'Monitoreo en vivo: activo':(lastMonitor.enabled?'Monitoreo en vivo: reconectando':'Monitoreo en vivo: desactivado');
+        const t=item(label,'refresh',live?'pulse':'circle-slash',live?String(lastMonitor.database||''):'');
+        t.tooltip=live?`Base: ${lastMonitor.database} · cambios: ${lastMonitor.changes_seen||0} · lotes: ${lastMonitor.batches_sent||0}`:(lastMonitor.last_error||lastMonitor.message||'');
+        items.unshift(t);
+      }
       if(lastAlerts.length){const section=new vscode.TreeItem(`Alertas recientes (${lastAlerts.length})`,vscode.TreeItemCollapsibleState.Expanded);section.section='alerts';section.iconPath=new vscode.ThemeIcon('shield');items.push(section);}
       return items;
     }
