@@ -185,9 +185,13 @@ jobs:
           TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
         run: |
           test -n "$TF_STATE_PASSPHRASE" || (echo "Falta TF_STATE_PASSPHRASE" && exit 1)
-          terraform state pull > terraform.tfstate
-          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$TF_STATE_PASSPHRASE" --output terraform.tfstate.gpg terraform.tfstate
-          rm -f terraform.tfstate
+          # Exportar a un archivo distinto: "state pull > terraform.tfstate"
+          # vaciaria el estado antes de leerlo.
+          terraform state pull > state-export.tfstate
+          test -s state-export.tfstate
+          grep -q '"resources": \[' state-export.tfstate
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$TF_STATE_PASSPHRASE" --output terraform.tfstate.gpg state-export.tfstate
+          rm -f state-export.tfstate
 
       - name: Subir estado importado cifrado
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_infrastructure == false }}
@@ -212,9 +216,13 @@ jobs:
           TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
         run: |
           terraform apply -auto-approve tfplan
-          terraform state pull > terraform.tfstate
-          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$TF_STATE_PASSPHRASE" --output terraform.tfstate.gpg terraform.tfstate
-          rm -f terraform.tfstate
+          # Exportar a un archivo distinto: "state pull > terraform.tfstate"
+          # vaciaria el estado antes de leerlo.
+          terraform state pull > state-export.tfstate
+          test -s state-export.tfstate
+          grep -q '"resources": \[' state-export.tfstate
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase "$TF_STATE_PASSPHRASE" --output terraform.tfstate.gpg state-export.tfstate
+          rm -f state-export.tfstate
 
       - name: Subir estado Terraform cifrado
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.apply_infrastructure == true }}
