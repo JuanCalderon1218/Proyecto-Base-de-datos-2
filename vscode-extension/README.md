@@ -10,6 +10,7 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 
 
 - Panel integrado y botón propio en la barra lateral.
+- Indicador **Monitoreo en vivo** (`GET /monitor/status`): muestra si el agente en la nube vigila la base del cliente, los cambios detectados y los lotes enviados.
 - Comprobar `/health` y cambiar el destino entre Render y localhost.
 - Iniciar sesión por `POST /auth/login` (JWT), consultar `GET /dashboard/summary`, `/alerts`, `/events` e `/integrations/history`.
 - Guardar `EVENT_API_KEY` y JWT mediante `vscode.SecretStorage` (no en el repositorio ni settings.json).
@@ -31,7 +32,7 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 ## Instalación rápida
 
 1. En VS Code: **Extensiones** (`Ctrl+Shift+X`) → menú `...` → **Install from VSIX...**.
-2. Seleccionar `NoSQL_Anomaly_Monitor-1.0.1.vsix` y recargar VS Code si se solicita.
+2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.0.vsix` y recargar VS Code si se solicita.
 3. En la barra lateral abrir el icono **NoSQL Monitor** → **Abrir panel completo**.
 4. Pulsa **Comprobar API**. La URL predeterminada es `https://detector-anomalias-nosql.onrender.com`.
 5. Pulsa **API Key** e ingresa el `EVENT_API_KEY` de Render (no el JWT; no publicarlo).

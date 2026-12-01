@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 1.1.0 - 2026-12-01
+
+- Nuevo recuadro **Monitoreo en vivo** en el panel: estado del agente en la nube (activo, reconectando o desactivado), base vigilada, colecciones, cambios detectados, lotes enviados y último cambio.
+- Nueva línea de estado del monitoreo en la barra lateral.
+- Consulta `GET /monitor/status` con JWT junto con el resto de los datos al pulsar Actualizar.
+
 ## 1.0.1 - 2026-11-27
 
 - Se incorporó el icono PNG (128 x 128) para la ficha pública del Marketplace.

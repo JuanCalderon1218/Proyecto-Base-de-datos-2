@@ -40,7 +40,7 @@ meta=f'''<?xml version="1.0" encoding="utf-8"?>
  <Assets><Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true"/>
  <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true"/>
  <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true"/>
- <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE" Addressable="true"/>
+ <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true"/>
  <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/resources/icon.png" Addressable="true"/></Assets>
 </PackageManifest>'''
 ct={
@@ -55,7 +55,9 @@ OUT.parent.mkdir(parents=True,exist_ok=True)
 with ZipFile(OUT,'w',compression=ZIP_DEFLATED) as z:
     z.writestr('[Content_Types].xml',ct_xml)
     z.writestr('extension.vsixmanifest',meta)
-    for f in packaged: z.write(ROOT/f,'extension/'+f)
+    # Como hace vsce, LICENSE (sin extension) se empaqueta como LICENSE.txt:
+    # el Marketplace necesita un tipo de contenido para cada archivo.
+    for f in packaged: z.write(ROOT/f,'extension/'+('LICENSE.txt' if f=='LICENSE' else f))
 with ZipFile(OUT) as z:
     assert z.testzip() is None
     assert 'extension/package.json' in z.namelist()
