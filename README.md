@@ -420,7 +420,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 
 **Alcance:** las pruebas enviadas desde VS Code **no borran documentos reales**; registran eventos de prueba en la API. El **agente de monitoreo en vivo** (`backend/app/monitor/`) se ejecuta en la nube, dentro del servicio de Render, y utiliza **MongoDB Change Streams** para observar inserciones, actualizaciones y eliminaciones reales de la base del cliente con un usuario de solo lectura; guarda el *resume token* para no perder cambios tras un reinicio. Las lecturas y operaciones fallidas requieren eventos instrumentados o simulados. Detalle: [Monitoreo en vivo](docs/monitoreo.md).
 
-**Publicación:** la extensión funciona instalada por VSIX; el publicador del Marketplace es `calderonmango`. La disponibilidad pública debe comprobarse en Microsoft, sin asumir que la revisión ya terminó.
+**Publicación:** la extensión está publicada en Visual Studio Marketplace (publicador `calderonmango`, versión 1.1.1) y también puede instalarse por VSIX. Incluye el detalle de cada alerta con sus reglas y el indicador de monitoreo en vivo.
 
 **Documentación adicional:** [Guía técnica e integraciones en GitHub Pages](https://juancalderon1218.github.io/Proyecto-Base-de-datos-2/integraciones/) · [Anexo académico FD05](Documentacion/FD05_Anexo_Integraciones_CALDERON_MANGO_2026.md).
 

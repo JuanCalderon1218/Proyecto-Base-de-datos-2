@@ -2,7 +2,7 @@
   "name": "nosql-anomaly-monitor",
   "displayName": "NoSQL Anomaly Monitor",
   "description": "Detecta y analiza anomalías NoSQL desde VS Code: eventos, alertas, Score, Discord y GitHub Issues con FastAPI y MongoDB Atlas.",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "publisher": "calderonmango",
   "license": "MIT",
   "engines": {

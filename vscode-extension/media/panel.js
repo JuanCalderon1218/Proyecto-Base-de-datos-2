@@ -18,8 +18,38 @@
       const tr=document.createElement('tr'); tr.className='clickable';
       td(tr,a.alert_id); td(tr,a.user_id); td(tr,(a.types||[]).join(' + ')||a.signature||a.operation); td(tr,a.score);
       td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,a.status);
-      tr.addEventListener('click',()=>send('alertDetails',{id:a.alert_id})); b.appendChild(tr);
+      tr.dataset.id=a.alert_id;tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label','Ver detalle de '+a.alert_id);
+      const open=()=>{selectRow(a.alert_id);send('alertDetails',{id:a.alert_id});};
+      tr.addEventListener('click',open);tr.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open();}});b.appendChild(tr);
     }
+  }
+  function selectRow(id) {
+    for(const r of document.querySelectorAll('#alertsBody tr')) r.classList.toggle('selected',r.dataset.id===id);
+  }
+  function showDetailBox() {
+    const box=$('alertDetails'); box.hidden=false; box.replaceChildren();
+    box.scrollIntoView({behavior:'smooth',block:'start'}); return box;
+  }
+  function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;}
+  function renderAlertDetail(d) {
+    const box=showDetailBox(); selectRow(d.alert_id);
+    const head=el('div',null,'ad-head');
+    head.appendChild(el('strong',d.alert_id));
+    head.appendChild(el('span',String(d.severity||'').toUpperCase(),'sev '+String(d.severity||'').toLowerCase()));
+    head.appendChild(el('span','Score '+(d.score??0)+'/100','ad-score'));
+    const close=el('button','Cerrar','ad-close');close.addEventListener('click',()=>{box.hidden=true;selectRow(null);});
+    head.appendChild(close); box.appendChild(head);
+    const fmt=v=>v?new Date(v).toLocaleString('es-PE'):'—';
+    const grid=el('dl',null,'ad-grid');
+    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',d.status],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.last_seen_at)]]){
+      grid.appendChild(el('dt',k)); grid.appendChild(el('dd',v==null||v===''?'—':v));
+    }
+    box.appendChild(grid);
+    box.appendChild(el('h3','Reglas detectadas'));
+    const ul=el('ul',null,'ad-rules');
+    if(!d.detections?.length) ul.appendChild(el('li','Sin detalle de reglas.'));
+    for(const r of d.detections||[]){const li=el('li');li.appendChild(el('b',r.type+' · '+(r.score??0)+' pts'));li.appendChild(el('span',r.reason||''));ul.appendChild(li);}
+    box.appendChild(ul);
   }
   function renderEvents(rows) {
     const b=$('eventsBody');b.replaceChildren();
@@ -75,7 +105,9 @@
       $('resultText').textContent=`Evento: ${e.event_id||'—'}\nOperación: ${e.operation||'—'}\nAnómalo: ${a.is_anomalous?'SÍ':'NO'}\nScore: ${a.score??0}/100\nSeveridad: ${String(a.severity||'NORMAL').toUpperCase()}\nDetecciones: ${detections}\nAlerta: ${a.alert_id||'—'}\nAgrupada: ${a.alert_merged?'Sí':'No'}\nIntegraciones: ${integrations}`;
       notice('Evento enviado y analizado correctamente.','success');
     }
-    if(msg.type==='alertDetails'){$('alertDetails').hidden=false;$('alertDetails').textContent=msg.details||'Sin detalle disponible.';}
+    if(msg.type==='alertLoading'){selectRow(msg.id);showDetailBox().appendChild(el('p','Cargando detalle de '+msg.id+'…','muted'));}
+    if(msg.type==='alertError'){showDetailBox().appendChild(el('p','No se pudo cargar '+msg.id+': '+msg.message,'muted'));}
+    if(msg.type==='alertDetails'&&msg.detail) renderAlertDetail(msg.detail);
   });
   send('init');
 }());

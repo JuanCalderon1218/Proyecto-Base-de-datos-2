@@ -59,19 +59,19 @@ Evidencia: [Issue #6 — ALT-ED529A2F (CRITICAL)](https://github.com/JuanCaldero
 
 ## Integración 3: Visual Studio Code
 
-La extensión propia [NoSQL Anomaly Monitor](https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/tree/main/vscode-extension) tiene un panel lateral con estadísticas, alertas, eventos, historial y formularios de prueba.
+La extensión propia [NoSQL Anomaly Monitor](https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/tree/main/vscode-extension) tiene un panel lateral con estadísticas, alertas (con detalle de reglas y motivo al seleccionarlas), eventos, historial, formularios de prueba y el indicador de **monitoreo en vivo**.
 
-**Lecturas autenticadas:** `POST /auth/login` obtiene JWT y luego la extensión consulta `GET /dashboard/summary`, `GET /alerts`, `GET /events` y `GET /integrations/history`. **Escritura de pruebas:** `POST /events` con `X-API-Key`. La clave y el token se guardan en `vscode.SecretStorage`, no dentro del repositorio.
+**Lecturas autenticadas:** `POST /auth/login` obtiene JWT y luego la extensión consulta `GET /dashboard/summary`, `GET /alerts`, `GET /events`, `GET /integrations/history`, `GET /alerts/{alert_id}` y `GET /monitor/status`. **Escritura de pruebas:** `POST /events` con `X-API-Key`. La clave y el token se guardan en `vscode.SecretStorage`, no dentro del repositorio.
 
 ### Instalación
 
-1. Instalar el archivo VSIX distribuido con el proyecto mediante **Extensiones → ... → Install from VSIX...**.
+1. Buscar **NoSQL Anomaly Monitor** en Extensiones (Marketplace) o instalar el archivo VSIX mediante **Extensiones → ... → Install from VSIX...**.
 2. Abrir **NoSQL Monitor → Abrir panel completo**.
 3. Configurar `https://detector-anomalias-nosql.onrender.com`.
 4. Guardar la `EVENT_API_KEY` y usar **Iniciar sesión** con las credenciales del dashboard.
 5. Actualizar la vista y ejecutar un evento normal antes de una prueba anómala.
 
-El publicador registrado de Microsoft Marketplace es `calderonmango`. Para instalar desde la búsqueda pública, comprobar primero que la publicación haya terminado su verificación en el Marketplace.
+La extensión está publicada en Microsoft Marketplace por `calderonmango` (versión 1.1.1); los cambios de cada versión se registran en `vscode-extension/CHANGELOG.md`.
 
 ## Pruebas ejecutadas
 

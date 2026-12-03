@@ -32,7 +32,7 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 ## Instalación rápida
 
 1. En VS Code: **Extensiones** (`Ctrl+Shift+X`) → menú `...` → **Install from VSIX...**.
-2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.0.vsix` y recargar VS Code si se solicita.
+2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.1.vsix` y recargar VS Code si se solicita.
 3. En la barra lateral abrir el icono **NoSQL Monitor** → **Abrir panel completo**.
 4. Pulsa **Comprobar API**. La URL predeterminada es `https://detector-anomalias-nosql.onrender.com`.
 5. Pulsa **API Key** e ingresa el `EVENT_API_KEY` de Render (no el JWT; no publicarlo).

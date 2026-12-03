@@ -131,14 +131,20 @@ function activate(context) {
   }
   async function showAlert(alertId) {
     if(typeof alertId!=='string'||!/^ALT-[A-Z0-9]{8}$/.test(alertId))throw new Error('Identificador de alerta no válido.');
-    const headers=await bearer();
-    const row=await api(`/alerts/${alertId}`,{headers});
-    const clean={alert_id:row.alert_id,user_id:row.user_id,operation:row.operation,collection:row.collection,
-      records_affected:row.records_affected,score:row.score,severity:row.severity,status:row.status,
-      occurrence_count:row.occurrence_count,detections:row.detections,reasons:row.reasons};
-    const details=JSON.stringify(clean,null,2);
     if(!panel) await openPanel();
-    void panel.webview.postMessage({type:'alertDetails',details});
+    void panel.webview.postMessage({type:'alertLoading',id:alertId});
+    try{
+      const headers=await bearer();
+      const row=await api(`/alerts/${alertId}`,{headers});
+      const detail={alert_id:row.alert_id,user_id:row.user_id,operation:row.operation,collection:row.collection,
+        records_affected:row.records_affected,score:row.score,severity:row.severity,status:row.status,
+        occurrence_count:row.occurrence_count,created_at:row.created_at,last_seen_at:row.last_seen_at,
+        detections:Array.isArray(row.detections)?row.detections.map(d=>({type:d.type,score:d.score,reason:d.reason})):[]};
+      void panel.webview.postMessage({type:'alertDetails',detail});
+    }catch(e){
+      void panel.webview.postMessage({type:'alertError',id:alertId,message:e.message||'No se pudo obtener el detalle.'});
+      throw e;
+    }
   }
   async function openPanel() {
     if(panel){panel.reveal();return;}

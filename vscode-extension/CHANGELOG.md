@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 1.1.1 - 2026-12-03
+
+- Corregido: al seleccionar una alerta, el detalle se mostraba al final de la tabla, fuera de la vista. Ahora aparece encima de la tabla y se desplaza automáticamente hasta él.
+- El detalle de la alerta se presenta ordenado (severidad, score, usuario, operación, colección, registros, ocurrencias, fechas y reglas con su motivo) en lugar de JSON.
+- La fila seleccionada queda resaltada, se puede abrir con el teclado (Enter) y el panel muestra el estado de carga o el error.
+
 ## 1.1.0 - 2026-12-01
 
 - Nuevo recuadro **Monitoreo en vivo** en el panel: estado del agente en la nube (activo, reconectando o desactivado), base vigilada, colecciones, cambios detectados, lotes enviados y último cambio.

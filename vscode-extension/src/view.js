@@ -41,7 +41,7 @@ function htmlForWebview(webview, extensionUri) {
    </form>
    <div id="lastResult" class="result" hidden><h3>Respuesta de FastAPI</h3><pre id="resultText"></pre></div>
   </section>
-  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona para ver los detalles</span></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="6">Inicia sesión para consultar alertas.</td></tr></tbody></table></div><div id="alertDetails" class="details" hidden></div></section>
+  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona para ver los detalles</span></div><div id="alertDetails" class="alert-detail" hidden></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="6">Inicia sesión para consultar alertas.</td></tr></tbody></table></div></section>
   <section class="panel"><div class="section-head"><h2>Últimos eventos</h2><span>Registrados por la API</span></div><div class="table-scroll"><table><thead><tr><th>Evento</th><th>Operación</th><th>Registros</th><th>Usuario</th><th>Score</th><th>Estado</th></tr></thead><tbody id="eventsBody"><tr><td colspan="6">Inicia sesión para consultar eventos.</td></tr></tbody></table></div></section>
  </main>
  <aside>
