@@ -1,0 +1,217 @@
+/* =====================================================
+   Mejoras visuales del tema (no cambian la logica).
+   - Graficos con barras redondeadas y degradados.
+   - Iconos en las tarjetas de metricas.
+   - Conteo animado de los numeros.
+   - Indicador real de "Monitoreo en vivo" (GET /monitor/status).
+   - Reloj en la barra superior.
+   ===================================================== */
+(function () {
+    "use strict";
+
+    /* ---------- Graficos (Chart.js) ---------- */
+    function withAlpha(color, alpha) {
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.fillStyle = color;
+        const c = ctx.fillStyle;
+        if (c.startsWith("#")) {
+            const n = parseInt(c.slice(1), 16);
+            return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+        }
+        return c.replace(/rgba?\(([^)]+)\)/, (_, v) => {
+            const p = v.split(",").slice(0, 3).join(",");
+            return `rgba(${p}, ${alpha})`;
+        });
+    }
+
+    if (window.Chart && window.Chart.defaults) {
+        const d = window.Chart.defaults;
+        d.color = "#8b98b4";
+        d.borderColor = "rgba(148, 163, 184, 0.08)";
+        d.font.family = "Inter, system-ui, sans-serif";
+        if (d.plugins && d.plugins.legend) {
+            d.plugins.legend.labels.usePointStyle = true;
+            d.plugins.legend.labels.boxWidth = 8;
+        }
+        if (d.plugins && d.plugins.tooltip) {
+            Object.assign(d.plugins.tooltip, {
+                backgroundColor: "rgba(10, 15, 28, 0.95)",
+                borderColor: "rgba(45, 212, 191, 0.35)",
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 10,
+                titleColor: "#ffffff",
+                bodyColor: "#cbd5e1",
+            });
+        }
+        if (d.elements && d.elements.bar) {
+            d.elements.bar.borderRadius = 8;
+            d.elements.bar.borderSkipped = false;
+        }
+        if (d.elements && d.elements.line) {
+            d.elements.line.tension = 0.4;
+            d.elements.line.borderWidth = 3;
+        }
+        if (d.elements && d.elements.point) {
+            d.elements.point.radius = 3;
+            d.elements.point.hoverRadius = 6;
+        }
+        if (d.datasets && d.datasets.bar) d.datasets.bar.maxBarThickness = 46;
+
+        if (typeof window.Chart.register === "function") window.Chart.register({
+            id: "themeGradients",
+            beforeDatasetsDraw(chart) {
+                const area = chart.chartArea;
+                if (!area) return;
+                chart.data.datasets.forEach((ds, i) => {
+                    const meta = chart.getDatasetMeta(i);
+                    if (meta.type !== "bar" && meta.type !== "line") return;
+                    if (!ds._themeBase) ds._themeBase = ds.backgroundColor;
+                    const base = ds._themeBase;
+                    const make = (col) => {
+                        if (typeof col !== "string") return col;
+                        const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                        g.addColorStop(0, withAlpha(col, 0.95));
+                        g.addColorStop(1, withAlpha(col, meta.type === "line" ? 0.02 : 0.35));
+                        return g;
+                    };
+                    meta.data.forEach((el, j) => {
+                        const col = Array.isArray(base) ? base[j % base.length] : base;
+                        if (el.options && typeof col === "string") el.options.backgroundColor = make(col);
+                    });
+                });
+            },
+        });
+    }
+
+    /* ---------- Iconos de las tarjetas ---------- */
+    const ICONS = {
+        evento: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+        crit: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+        alerta: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+        pend: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        ok: '<path d="M20 6 9 17l-5-5"/>',
+        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+    };
+    function iconFor(text) {
+        const t = text.toLowerCase();
+        if (t.includes("crít") || t.includes("crit")) return "crit";
+        if (t.includes("pend")) return "pend";
+        if (t.includes("resuel") || t.includes("revis") || t.includes("activo")) return "ok";
+        if (t.includes("usuario")) return "user";
+        if (t.includes("alerta") || t.includes("anóm") || t.includes("anom")) return "alerta";
+        if (t.includes("evento") || t.includes("operac")) return "evento";
+        return "data";
+    }
+    function decorateCards() {
+        document.querySelectorAll(".metric-card").forEach((card) => {
+            if (card.querySelector(".mc-icon")) return;
+            const label = card.querySelector("span");
+            const key = iconFor(label ? label.textContent : "");
+            const ic = document.createElement("div");
+            ic.className = "mc-icon mc-" + key;
+            ic.setAttribute("aria-hidden", "true");
+            ic.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[key]}</svg>`;
+            card.appendChild(ic);
+            card.classList.add("mc-tone-" + key);
+        });
+    }
+
+    /* ---------- Conteo animado ---------- */
+    // Anima el numero cuando la pagina lo actualiza. Los valores que escribe
+    // la propia animacion se ignoran para no reiniciarla.
+    function animateNumber(el) {
+        const text = String(el.textContent).trim();
+        if (text === el._themeWritten) return;
+        const target = parseInt(text.replace(/[^\d]/g, ""), 10);
+        if (!Number.isFinite(target) || target === 0) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const token = (el._themeToken || 0) + 1;
+        el._themeToken = token;
+        const start = performance.now();
+        const dur = 900;
+        const write = (v) => { el._themeWritten = v; el.textContent = v; };
+        const step = (now) => {
+            if (el._themeToken !== token) return;
+            const p = Math.min(1, (now - start) / dur);
+            const eased = 1 - Math.pow(1 - p, 3);
+            write(p < 1 ? Math.round(target * eased).toLocaleString("es-PE") : text);
+            if (p < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+    function watchNumbers() {
+        document.querySelectorAll(".metric-card strong").forEach((el) => {
+            animateNumber(el);
+            new MutationObserver(() => animateNumber(el))
+                .observe(el, { childList: true, characterData: true, subtree: true });
+        });
+    }
+
+    /* ---------- Barra superior: reloj y monitoreo en vivo ---------- */
+    function addTopbarWidgets() {
+        const topbar = document.querySelector(".topbar");
+        const userBox = document.querySelector(".user-box");
+        if (!topbar || !userBox || topbar.querySelector(".topbar-tools")) return;
+
+        const tools = document.createElement("div");
+        tools.className = "topbar-tools";
+
+        const live = document.createElement("div");
+        live.className = "live-pill is-off";
+        live.title = "Estado del agente de monitoreo en vivo";
+        live.innerHTML = '<span class="live-dot"></span><span class="live-text">Monitoreo en vivo</span>';
+
+        const clock = document.createElement("div");
+        clock.className = "clock-pill";
+        const tick = () => {
+            clock.textContent = new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+        };
+        tick();
+        setInterval(tick, 30000);
+
+        userBox.parentNode.insertBefore(tools, userBox);
+        tools.appendChild(live);
+        tools.appendChild(clock);
+        tools.appendChild(userBox);
+
+        const token = localStorage.getItem("access_token");
+        if (!token) return;
+        fetch("/monitor/status", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((s) => {
+                if (!s) return;
+                const text = live.querySelector(".live-text");
+                if (s.enabled && s.connected) {
+                    live.className = "live-pill is-on";
+                    text.textContent = `En vivo · ${s.database}`;
+                } else if (s.enabled) {
+                    live.className = "live-pill is-warn";
+                    text.textContent = "Reconectando…";
+                } else {
+                    text.textContent = "Monitoreo inactivo";
+                }
+            })
+            .catch(() => {});
+    }
+
+    /* ---------- Icono de la pestana ---------- */
+    function addFavicon() {
+        if (document.querySelector('link[rel="icon"]')) return;
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.type = "image/svg+xml";
+        link.href = "/static/img/logo.svg";
+        document.head.appendChild(link);
+    }
+
+    function init() {
+        addFavicon();
+        decorateCards();
+        watchNumbers();
+        addTopbarWidgets();
+    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+    else init();
+})();

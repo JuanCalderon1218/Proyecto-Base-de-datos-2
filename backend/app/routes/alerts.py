@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import Response, APIRouter, HTTPException, Query
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -28,6 +28,12 @@ async def get_alerts(
         ge=1,
         le=500,
     ),
+    skip: int = Query(
+        default=0,
+        ge=0,
+        description="Cantidad de registros a omitir (paginación).",
+    ),
+    response: Response = None,
 current_user=Depends(get_current_user)
 ):
     query = {}
@@ -50,8 +56,14 @@ current_user=Depends(get_current_user)
         database["alerts"]
         .find(query)
         .sort("created_at", -1)
+        .skip(skip)
         .limit(limit)
     )
+
+    # Total de registros que cumplen el filtro, para paginar en el frontend.
+    if response is not None:
+        total = await database["alerts"].count_documents(query)
+        response.headers["X-Total-Count"] = str(total)
 
     async for alert in cursor:
         alert["_id"] = str(

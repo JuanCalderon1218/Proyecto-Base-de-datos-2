@@ -7,6 +7,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Response,
     status,
 )
 
@@ -224,6 +225,12 @@ async def get_events(
         ge=1,
         le=500,
     ),
+    skip: int = Query(
+        default=0,
+        ge=0,
+        description="Cantidad de registros a omitir (paginación).",
+    ),
+    response: Response = None,
     current_user=Depends(
         get_current_user
     ),
@@ -248,8 +255,14 @@ async def get_events(
         database["events"]
         .find(query)
         .sort("timestamp", -1)
+        .skip(skip)
         .limit(limit)
     )
+
+    # Total de registros que cumplen el filtro, para paginar en el frontend.
+    if response is not None:
+        total = await database["events"].count_documents(query)
+        response.headers["X-Total-Count"] = str(total)
 
     async for document in cursor:
         document["_id"] = str(

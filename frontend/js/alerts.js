@@ -47,6 +47,9 @@ async function loadUser() {
    CARGAR ALERTAS
 ========================= */
 
+let alertsPage = 1;
+
+
 async function loadAlerts() {
 
     const tableBody =
@@ -73,7 +76,12 @@ async function loadAlerts() {
 
     params.append(
         "limit",
-        "100"
+        String(PAGE_SIZE)
+    );
+
+    params.append(
+        "skip",
+        String((alertsPage - 1) * PAGE_SIZE)
     );
 
 
@@ -156,8 +164,36 @@ async function loadAlerts() {
         const alerts =
             await response.json();
 
+        const total =
+            readTotalCount(response);
+
 
         renderAlerts(alerts);
+
+        renderPagination(
+            "alertsTableBody",
+            {
+                id: "alertsPager",
+                page: alertsPage,
+                total,
+                shown: alerts.length,
+                label: "alertas",
+                onChange: newPage => {
+                    alertsPage = newPage;
+                    loadAlerts();
+                    document
+                        .querySelector(".table-wrapper")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                },
+            }
+        );
+
+        if (total !== null) {
+            document.getElementById(
+                "alertCount"
+            ).textContent =
+                total.toLocaleString("es-PE");
+        }
 
 
     } catch (error) {
@@ -784,7 +820,10 @@ document.getElementById(
     "applyFilters"
 ).addEventListener(
     "click",
-    loadAlerts
+    () => {
+        alertsPage = 1;
+        loadAlerts();
+    }
 );
 
 
@@ -819,6 +858,7 @@ document.getElementById(
         ).value = "";
 
 
+        alertsPage = 1;
         await loadAlerts();
     }
 );

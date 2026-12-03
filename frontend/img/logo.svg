@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Detector de Anomalías NoSQL">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <path d="M32 11 L49 17.5 V31 C49 42 41.5 49.5 32 53 C22.5 49.5 15 42 15 31 V17.5 Z"
+        fill="url(#sh)" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>
+  <polyline points="19.5,33 25.5,33 28.5,26 33,40 36.5,30 39,33 44.5,33"
+            fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="44.5" cy="20.5" r="4.2" fill="#f87171" stroke="#ffffff" stroke-width="1.8"/>
+</svg>

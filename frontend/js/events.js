@@ -40,6 +40,9 @@ async function loadUser() {
 }
 
 
+let eventsPage = 1;
+
+
 async function loadEvents() {
 
     const tableBody =
@@ -85,7 +88,12 @@ async function loadEvents() {
 
     params.append(
         "limit",
-        "100"
+        String(PAGE_SIZE)
+    );
+
+    params.append(
+        "skip",
+        String((eventsPage - 1) * PAGE_SIZE)
     );
 
 
@@ -144,8 +152,36 @@ async function loadEvents() {
         const events =
             await response.json();
 
+        const total =
+            readTotalCount(response);
+
 
         renderEvents(events);
+
+        renderPagination(
+            "eventsTableBody",
+            {
+                id: "eventsPager",
+                page: eventsPage,
+                total,
+                shown: events.length,
+                label: "eventos",
+                onChange: newPage => {
+                    eventsPage = newPage;
+                    loadEvents();
+                    document
+                        .querySelector(".table-wrapper")
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                },
+            }
+        );
+
+        if (total !== null) {
+            document.getElementById(
+                "eventCount"
+            ).textContent =
+                total.toLocaleString("es-PE");
+        }
 
 
     } catch (error) {
@@ -407,7 +443,10 @@ document.getElementById(
     "applyFilters"
 ).addEventListener(
     "click",
-    loadEvents
+    () => {
+        eventsPage = 1;
+        loadEvents();
+    }
 );
 
 
@@ -433,6 +472,7 @@ document.getElementById(
             "filterSuccess"
         ).value = "";
 
+        eventsPage = 1;
         await loadEvents();
     }
 );
