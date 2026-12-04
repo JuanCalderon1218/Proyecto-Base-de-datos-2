@@ -16,6 +16,7 @@ function saveToken(token) {
 
 function removeToken() {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem("user_role");
 }
 
 

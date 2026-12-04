@@ -756,3 +756,29 @@ body { background: #0b1020 !important; }
 .provider::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--prov, #8b98b4); }
 .provider.discord { --prov: #818cf8; }
 .provider.github { --prov: #e2e8f0; }
+
+/* Ajustes generales */
+.main-content { min-width: 0; }
+.alerts-table td:first-child, .data-table td:first-child { white-space: nowrap; }
+.usage-cards { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+
+/* Dashboard: resumen */
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 22px; margin-bottom: 22px; }
+.dash-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.dash-card-head h2 { margin: 0 !important; }
+.dash-live .status-hero strong { display: block; color: #f8fafc; font-size: 18px; margin-bottom: 4px; }
+.dash-live .status-hero p { margin: 0; }
+.dash-list { list-style: none; display: flex; flex-direction: column; }
+.dash-list li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid #1a2440; }
+.dash-list li:first-child { border-top: none; padding-top: 0; }
+.dash-list strong { display: block; color: #e6ebf5; font-size: 14px; font-weight: 600; }
+.dash-list small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.dash-list .badge { flex: 0 0 auto; padding: 4px 10px; font-size: 12px; text-decoration: none; }
+.dash-empty { color: var(--muted); font-size: 13.5px; }
+.dash-integrations { margin-top: 22px; }
+@media (max-width: 1100px) { .dash-grid { grid-template-columns: 1fr; } }
+
+/* Integracion: extension de VS Code */
+.integration-vscode { display: flex; flex-direction: column; border-left: 3px solid #38bdf8; }
+.integration-button { display: inline-flex; align-self: flex-start; margin-top: 14px; padding: 10px 16px; text-decoration: none; font-size: 13.5px; }
+.nav-external[href*="marketplace.visualstudio.com"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='16 18 22 12 16 6'/%3E%3Cpolyline points='8 6 2 12 8 18'/%3E%3C/svg%3E"); }

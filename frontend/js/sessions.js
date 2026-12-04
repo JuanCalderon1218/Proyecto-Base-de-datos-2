@@ -13,8 +13,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
+// MongoDB devuelve las fechas en UTC sin zona horaria: se leen como UTC.
+function toDate(value) {
+    if (!value) return null;
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 function fmt(value) {
-    return value ? new Date(value).toLocaleString("es-PE") : "—";
+    const d = toDate(value);
+    return d ? d.toLocaleString("es-PE") : "—";
 }
 
 async function loadSessions() {
@@ -26,7 +34,7 @@ async function loadSessions() {
         if (!Array.isArray(sessions)) sessions = [];
 
         const now = Date.now();
-        const isActive = s => s.status === "active" && (!s.expires_at || new Date(s.expires_at).getTime() > now);
+        const isActive = s => s.status === "active" && (!s.expires_at || toDate(s.expires_at).getTime() > now);
         document.getElementById("sesTotal").textContent = sessions.length;
         document.getElementById("sesActive").textContent = sessions.filter(isActive).length;
         document.getElementById("sesClosed").textContent = sessions.filter(s => !isActive(s)).length;

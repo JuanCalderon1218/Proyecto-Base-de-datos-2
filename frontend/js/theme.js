@@ -92,10 +92,25 @@
         pend: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
         ok: '<path d="M20 6 9 17l-5-5"/>',
         user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+        git: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 3-10 5.5"/>',
+        skip: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+        lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        speed: '<path d="M12 14l4-4"/><path d="M3.3 19a10 10 0 1 1 17.4 0"/>',
+        layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
         data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
     };
     function iconFor(text) {
         const t = text.toLowerCase();
+        if (t.includes("discord") || t.includes("aviso")) return "bell";
+        if (t.includes("github") || t.includes("issue")) return "git";
+        if (t.includes("omitid")) return "skip";
+        if (t.includes("fallid") || t.includes("error")) return "crit";
+        if (t.includes("sesi") || t.includes("rol de")) return "lock";
+        if (t.includes("latencia")) return "speed";
+        if (t.includes("tasa")) return "data";
+        if (t.includes("lote") || t.includes("coleccion") || t.includes("colección")) return "layers";
+        if (t.includes("cambio") || t.includes("solicitud")) return "evento";
         if (t.includes("crít") || t.includes("crit")) return "crit";
         if (t.includes("pend")) return "pend";
         if (t.includes("resuel") || t.includes("revis") || t.includes("activo")) return "ok";
@@ -222,6 +237,7 @@
         ] },
         { title: "Integraciones", items: [
             ["/integrations-page", "Discord y GitHub"],
+            ["https://marketplace.visualstudio.com/items?itemName=calderonmango.nosql-anomaly-monitor", "Extensión VS Code", false, true],
         ] },
         { title: "Administración", admin: true, items: [
             ["/users-page", "Usuarios", true],
@@ -233,16 +249,38 @@
         ] },
     ];
 
+    // El menu se muestra completo desde el primer instante: recuerda el rol
+    // del usuario y lo confirma con /auth/me en todas las paginas.
+    function setAdminVisible(isAdmin) {
+        document.querySelectorAll(".admin-nav-item").forEach((el) => {
+            el.style.display = isAdmin ? "block" : "none";
+        });
+    }
+
+    function syncRole() {
+        const token = localStorage.getItem("access_token");
+        if (!token) return;
+        fetch("/auth/me", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((user) => {
+                if (!user || !user.role) return;
+                localStorage.setItem("user_role", user.role);
+                setAdminVisible(user.role === "admin");
+            })
+            .catch(() => {});
+    }
+
     function buildNav() {
         const nav = document.querySelector(".sidebar-nav");
         if (!nav || nav.dataset.built) return;
         nav.dataset.built = "1";
         nav.replaceChildren();
         const here = window.location.pathname;
+        const cachedAdmin = localStorage.getItem("user_role") === "admin";
         for (const group of NAV_GROUPS) {
             const title = document.createElement("div");
             title.className = "nav-group-title" + (group.admin ? " admin-nav-item" : "");
-            if (group.admin) title.style.display = "none";
+            if (group.admin) title.style.display = cachedAdmin ? "block" : "none";
             title.textContent = group.title;
             nav.appendChild(title);
             for (const [href, label, adminOnly, external] of group.items) {
@@ -250,7 +288,7 @@
                 a.href = href;
                 a.textContent = label;
                 a.className = "nav-item" + (adminOnly ? " admin-nav-item" : "") + (href === here ? " active" : "");
-                if (adminOnly) a.style.display = "none";
+                if (adminOnly) a.style.display = cachedAdmin ? "block" : "none";
                 if (href === here) a.setAttribute("aria-current", "page");
                 if (external) {
                     a.target = "_blank";
@@ -264,6 +302,7 @@
 
     function init() {
         buildNav();
+        syncRole();
         addFavicon();
         decorateCards();
         watchNumbers();

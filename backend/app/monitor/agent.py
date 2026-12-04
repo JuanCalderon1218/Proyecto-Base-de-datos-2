@@ -112,14 +112,26 @@ class MongoMonitor:
     # Resume token
     # ------------------------------------------------------------------
 
+    # Contadores que se conservan entre reinicios del servicio.
+    PERSISTED = ("changes_seen", "batches_sent", "batches_failed", "last_change_at", "last_batch_at")
+
     async def _load_token(self):
-        document = await self.state.find_one({"_id": STATE_ID})
-        return (document or {}).get("resume_token")
+        document = await self.state.find_one({"_id": STATE_ID}) or {}
+        counters = document.get("counters") or {}
+        for key in self.PERSISTED:
+            if key in counters and counters[key] is not None:
+                self.status[key] = counters[key]
+        return document.get("resume_token")
 
     async def _save_token(self, token) -> None:
+        counters = {key: self.status.get(key) for key in self.PERSISTED}
         await self.state.update_one(
             {"_id": STATE_ID},
-            {"$set": {"resume_token": token, "updated_at": datetime.now(timezone.utc)}},
+            {"$set": {
+                "resume_token": token,
+                "counters": counters,
+                "updated_at": datetime.now(timezone.utc),
+            }},
             upsert=True,
         )
 

@@ -33,8 +33,8 @@ async function loadUsage() {
         setUsageValue("usageRequests", data.requests_total);
         setUsageValue("usageErrors", data.errors_total);
         setUsageValue("usageErrorRate", data.error_rate_percent + "%");
-        setUsageValue("usageLatency", data.average_latency_ms + " ms");
-        setUsageValue("usageP95", data.p95_latency_ms === null ? "Sin datos" : data.p95_latency_ms + " ms");
+        setUsageValue("usageLatency", Math.round(data.average_latency_ms) + " ms");
+        setUsageValue("usageP95", data.p95_latency_ms === null ? "Sin datos" : Math.round(data.p95_latency_ms) + " ms");
         setUsageValue("usageRecent", data.requests_last_5m);
         setUsageValue("usageUptime", formatDuration(data.uptime_seconds));
         setUsageValue("usageCache", String(data.cache_backend || "memory").toUpperCase());

@@ -174,37 +174,36 @@
         </section>
 
 
-        <!-- Gráficos primera fila -->
+        <!-- Resumen: monitoreo en vivo y ultimas alertas -->
 
-        <section class="charts-grid">
+        <section class="dash-grid">
 
-            <article class="chart-card">
-
-                <h2>
-                    Alertas por severidad
-                </h2>
-
-                <div class="chart-container">
-                    <canvas
-                        id="severityChart"
-                    ></canvas>
+            <article class="info-card dash-live">
+                <div class="dash-card-head">
+                    <h2>Monitoreo en vivo</h2>
+                    <a href="/monitor-page" class="link-out">Ver detalle →</a>
                 </div>
-
+                <div class="status-hero">
+                    <div id="dashLiveOrb" class="status-orb" aria-hidden="true"></div>
+                    <div>
+                        <strong id="dashLiveState">Consultando estado…</strong>
+                        <p id="dashLiveDetail">Obteniendo información del agente.</p>
+                    </div>
+                </div>
+                <div class="kv-grid">
+                    <div><span>Base vigilada</span><strong id="dashLiveDb">—</strong></div>
+                    <div><span>Último cambio</span><strong id="dashLiveLast">—</strong></div>
+                </div>
             </article>
 
-
-            <article class="chart-card">
-
-                <h2>
-                    Eventos por operación
-                </h2>
-
-                <div class="chart-container">
-                    <canvas
-                        id="operationChart"
-                    ></canvas>
+            <article class="info-card">
+                <div class="dash-card-head">
+                    <h2>Últimas alertas</h2>
+                    <a href="/alerts-page" class="link-out">Ver todas →</a>
                 </div>
-
+                <ul id="dashAlerts" class="dash-list">
+                    <li class="dash-empty">Cargando alertas…</li>
+                </ul>
             </article>
 
         </section>
@@ -227,20 +226,16 @@
         </section>
 
 
-        <!-- Usuarios -->
+        <!-- Integraciones recientes -->
 
-        <section class="chart-card full-width">
-
-            <h2>
-                Actividad por usuario
-            </h2>
-
-            <div class="chart-container large">
-                <canvas
-                    id="userChart"
-                ></canvas>
+        <section class="info-card dash-integrations">
+            <div class="dash-card-head">
+                <h2>Últimas integraciones</h2>
+                <a href="/integrations-page" class="link-out">Ver historial →</a>
             </div>
-
+            <ul id="dashIntegrations" class="dash-list">
+                <li class="dash-empty">Cargando historial…</li>
+            </ul>
         </section>
 
     </main>

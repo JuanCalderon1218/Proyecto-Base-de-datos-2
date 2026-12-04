@@ -193,6 +193,14 @@ class AgentTests(unittest.TestCase):
         _, _, _, calls = self.run_agent([change("insert", token=11)], state=state)
         self.assertEqual(calls[0]["resume_after"], {"t": 10})
 
+    def test_counters_survive_restart(self):
+        state = FakeStateCollection()
+        state.doc = {"_id": "change_stream", "resume_token": {"t": 1},
+                     "counters": {"changes_seen": 1100, "batches_sent": 2}}
+        monitor, _, state, _ = self.run_agent([change("delete", token=i) for i in range(10)], state=state)
+        self.assertEqual(monitor.status["changes_seen"], 1110)
+        self.assertEqual(state.doc["counters"]["changes_seen"], 1110)
+
     def test_filters_selected_collections(self):
         _, _, _, calls = self.run_agent([], collections=["pedidos"])
         match = calls[0]["pipeline"][0]["$match"]
