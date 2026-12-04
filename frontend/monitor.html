@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoreo en vivo | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Monitoreo en vivo</h1>
+                <p>Vigilancia en tiempo real de la base de datos del cliente</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="info-card status-hero-card" style="margin-bottom:22px">
+            <div class="toolbar-row" style="margin-bottom:0">
+                <div class="status-hero">
+                    <div id="monitorOrb" class="status-orb" aria-hidden="true"></div>
+                    <div>
+                        <h2 id="monitorState">Consultando estado…</h2>
+                        <p id="monitorDetail">Obteniendo información del agente de monitoreo.</p>
+                    </div>
+                </div>
+                <button id="refreshMonitor" class="secondary-button">Actualizar</button>
+            </div>
+        </section>
+        <section class="cards-grid">
+            <article class="metric-card"><span>Cambios detectados</span><strong id="monChanges">—</strong></article>
+            <article class="metric-card"><span>Lotes enviados al detector</span><strong id="monBatches">—</strong></article>
+            <article class="metric-card"><span>Lotes fallidos</span><strong id="monFailed">—</strong></article>
+            <article class="metric-card"><span>Colecciones vigiladas</span><strong id="monCollections">—</strong></article>
+        </section>
+        <section class="page-grid">
+            <article class="info-card">
+                <h2>Detalle del agente</h2>
+                <div class="kv-grid">
+                    <div><span>Base vigilada</span><strong id="monDatabase">—</strong></div>
+                    <div><span>Colecciones</span><strong id="monCollList">—</strong></div>
+                    <div><span>Activo desde</span><strong id="monStarted">—</strong></div>
+                    <div><span>Último cambio</span><strong id="monLastChange">—</strong></div>
+                    <div><span>Último lote enviado</span><strong id="monLastBatch">—</strong></div>
+                    <div><span>Último error</span><strong id="monError">—</strong></div>
+                </div>
+            </article>
+            <article class="info-card">
+                <h2>Cómo funciona</h2>
+                <ol class="steps">
+                    <li>El agente se conecta a la base del cliente con un usuario de solo lectura.</li>
+                    <li>MongoDB Change Streams le avisa de cada INSERT, UPDATE o DELETE.</li>
+                    <li>Los cambios se agrupan en lotes: un borrado de 550 documentos se analiza como un solo evento.</li>
+                    <li>El motor de detección evalúa el lote y, si es anómalo, crea la alerta y avisa por Discord y GitHub.</li>
+                    <li>El agente guarda su posición (resume token) para no perder cambios si el servicio se reinicia.</li>
+                </ol>
+            </article>
+        </section>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/monitor.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reglas de detección | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Reglas de detección</h1>
+                <p>Criterios que usa el motor para identificar operaciones anómalas</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="info-card" style="margin-bottom:22px">
+            <h2>Cómo se calcula el Score</h2>
+            <p id="rulesIntro">Cada regla que se activa suma puntos al evento (máximo 100). Según el puntaje total, se asigna la severidad.</p>
+            <div id="severityScale" class="kv-grid"></div>
+        </section>
+        <section id="rulesGrid" class="page-grid">
+            <article class="info-card"><p>Cargando reglas…</p></article>
+        </section>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/rules.js"></script>
+</body>
+</html>

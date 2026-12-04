@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Integraciones | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Integraciones</h1>
+                <p>Historial de notificaciones a Discord e incidencias en GitHub Issues</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="cards-grid">
+            <article class="metric-card"><span>Avisos en Discord</span><strong id="intDiscord">—</strong></article>
+            <article class="metric-card"><span>Issues en GitHub</span><strong id="intGithub">—</strong></article>
+            <article class="metric-card"><span>Omitidos</span><strong id="intSkipped">—</strong></article>
+            <article class="metric-card"><span>Fallidos</span><strong id="intFailed">—</strong></article>
+        </section>
+        <section class="page-grid">
+            <article class="info-card">
+                <h2>Discord</h2>
+                <p>Cada alerta nueva se notifica automáticamente al canal configurado mediante un webhook.</p>
+            </article>
+            <article class="info-card">
+                <h2>GitHub Issues</h2>
+                <p>Las alertas de severidad alta y crítica crean una incidencia en el repositorio para su seguimiento técnico. Las de severidad baja o media se registran como omitidas.</p>
+            </article>
+        </section>
+        <div class="toolbar-row">
+            <div class="filter-group" style="min-width:220px">
+                <label for="intProvider">Integración</label>
+                <select id="intProvider">
+                    <option value="">Todas</option>
+                    <option value="discord">Discord</option>
+                    <option value="github">GitHub Issues</option>
+                </select>
+            </div>
+            <button id="refreshIntegrations" class="secondary-button">Actualizar</button>
+        </div>
+        <section class="table-card">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Fecha</th><th>Integración</th><th>Estado</th><th>Alerta</th><th>Detalle</th><th>Ejecutado por</th></tr>
+                    </thead>
+                    <tbody id="integrationsBody">
+                        <tr><td colspan="6" class="empty-table">Cargando historial…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/static/js/integrations.js"></script>
+</body>
+</html>

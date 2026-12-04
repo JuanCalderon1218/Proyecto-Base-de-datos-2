@@ -43,6 +43,7 @@ from backend.app.auth.security import require_roles
 from backend.app.config.settings import settings
 from backend.app.auth.security import get_current_user
 from backend.app.monitor.agent import DISABLED_STATUS, build_monitor
+from backend.app.detection.catalog import describe_rules
 
 live_monitor = None
 
@@ -306,3 +307,31 @@ async def usage_page():
         FRONTEND_DIR
         / "usage.html"
     )
+
+
+@app.get("/monitor-page", include_in_schema=False)
+async def monitor_page():
+    return FileResponse(FRONTEND_DIR / "monitor.html")
+
+
+@app.get("/rules-page", include_in_schema=False)
+async def rules_page():
+    return FileResponse(FRONTEND_DIR / "rules.html")
+
+
+@app.get("/integrations-page", include_in_schema=False)
+async def integrations_page():
+    return FileResponse(FRONTEND_DIR / "integrations.html")
+
+
+@app.get("/sessions-page", include_in_schema=False)
+async def sessions_page():
+    return FileResponse(FRONTEND_DIR / "sessions.html")
+
+
+@app.get("/detection/rules")
+async def detection_rules(
+    current_user=Depends(get_current_user),
+):
+    """Reglas del motor de deteccion con sus umbrales reales."""
+    return describe_rules()

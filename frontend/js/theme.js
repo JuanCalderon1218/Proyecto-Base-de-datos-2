@@ -206,7 +206,64 @@
         document.head.appendChild(link);
     }
 
+    /* ---------- Menu lateral agrupado (igual en todas las paginas) ---------- */
+    const DOCS_URL = "https://juancalderon1218.github.io/Proyecto-Base-de-datos-2/";
+    const NAV_GROUPS = [
+        { title: "Monitoreo", items: [
+            ["/dashboard", "Dashboard"],
+            ["/monitor-page", "Monitoreo en vivo"],
+            ["/events-page", "Eventos"],
+            ["/alerts-page", "Alertas"],
+        ] },
+        { title: "Análisis", items: [
+            ["/statistics-page", "Estadísticas"],
+            ["/activity-analysis", "Análisis de actividad"],
+            ["/rules-page", "Reglas de detección"],
+        ] },
+        { title: "Integraciones", items: [
+            ["/integrations-page", "Discord y GitHub"],
+        ] },
+        { title: "Administración", admin: true, items: [
+            ["/users-page", "Usuarios", true],
+            ["/usage-page", "Utilización", true],
+        ] },
+        { title: "Cuenta", items: [
+            ["/sessions-page", "Mis sesiones"],
+            [DOCS_URL, "Documentación", false, true],
+        ] },
+    ];
+
+    function buildNav() {
+        const nav = document.querySelector(".sidebar-nav");
+        if (!nav || nav.dataset.built) return;
+        nav.dataset.built = "1";
+        nav.replaceChildren();
+        const here = window.location.pathname;
+        for (const group of NAV_GROUPS) {
+            const title = document.createElement("div");
+            title.className = "nav-group-title" + (group.admin ? " admin-nav-item" : "");
+            if (group.admin) title.style.display = "none";
+            title.textContent = group.title;
+            nav.appendChild(title);
+            for (const [href, label, adminOnly, external] of group.items) {
+                const a = document.createElement("a");
+                a.href = href;
+                a.textContent = label;
+                a.className = "nav-item" + (adminOnly ? " admin-nav-item" : "") + (href === here ? " active" : "");
+                if (adminOnly) a.style.display = "none";
+                if (href === here) a.setAttribute("aria-current", "page");
+                if (external) {
+                    a.target = "_blank";
+                    a.rel = "noopener";
+                    a.classList.add("nav-external");
+                }
+                nav.appendChild(a);
+            }
+        }
+    }
+
     function init() {
+        buildNav();
         addFavicon();
         decorateCards();
         watchNumbers();

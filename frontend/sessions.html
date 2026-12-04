@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mis sesiones | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Mis sesiones</h1>
+                <p>Últimos inicios de sesión de tu cuenta</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="cards-grid">
+            <article class="metric-card"><span>Sesiones registradas</span><strong id="sesTotal">—</strong></article>
+            <article class="metric-card"><span>Sesiones activas</span><strong id="sesActive">—</strong></article>
+            <article class="metric-card"><span>Sesiones cerradas</span><strong id="sesClosed">—</strong></article>
+            <article class="metric-card"><span>Rol de la cuenta</span><strong id="sesRole">—</strong></article>
+        </section>
+        <section class="table-card">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Inicio</th><th>Expira</th><th>Cierre</th><th>Estado</th><th>Sesión</th></tr>
+                    </thead>
+                    <tbody id="sessionsBody">
+                        <tr><td colspan="5" class="empty-table">Cargando sesiones…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="info-card" style="margin-top:20px">
+            <h2>Seguridad de la cuenta</h2>
+            <p>Si ves una sesión que no reconoces, cierra sesión y pide a un administrador que cambie tu contraseña.</p>
+        </section>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/sessions.js"></script>
+</body>
+</html>
