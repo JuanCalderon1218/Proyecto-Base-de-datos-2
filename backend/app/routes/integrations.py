@@ -11,6 +11,7 @@ from backend.app.database.connection import database
 from backend.app.observability import logger
 from backend.app.services.integrations import (
     create_github_issue,
+    safe_error_message,
     send_discord_alert,
 )
 
@@ -44,6 +45,7 @@ async def save_history(
     provider: str,
     result: dict,
     username: str,
+    status: str,
 ):
     await database[
         "integration_history"
@@ -51,6 +53,7 @@ async def save_history(
         {
             "alert_id": alert_id,
             "provider": provider,
+            "status": status,
             "result": result,
             "executed_by": username,
             "created_at": datetime.now(
@@ -82,14 +85,15 @@ async def github_issue(
         )
         raise HTTPException(
             status_code=502,
-            detail=str(exc),
-        ) from exc
+            detail=safe_error_message(exc),
+        ) from None
 
     await save_history(
         alert_id,
         "github",
         result,
         current_user["username"],
+        "created",
     )
 
     logger.info(
@@ -122,14 +126,15 @@ async def discord_notification(
         )
         raise HTTPException(
             status_code=502,
-            detail=str(exc),
-        ) from exc
+            detail=safe_error_message(exc),
+        ) from None
 
     await save_history(
         alert_id,
         "discord",
         result,
         current_user["username"],
+        "sent",
     )
 
     logger.info(

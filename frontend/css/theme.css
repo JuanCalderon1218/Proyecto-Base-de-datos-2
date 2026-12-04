@@ -782,3 +782,16 @@ body { background: #0b1020 !important; }
 .integration-vscode { display: flex; flex-direction: column; border-left: 3px solid #38bdf8; }
 .integration-button { display: inline-flex; align-self: flex-start; margin-top: 14px; padding: 10px 16px; text-decoration: none; font-size: 13.5px; }
 .nav-external[href*="marketplace.visualstudio.com"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='16 18 22 12 16 6'/%3E%3Cpolyline points='8 6 2 12 8 18'/%3E%3C/svg%3E"); }
+
+/* Estado actual de la alerta en el detalle */
+.status-button.is-current {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    cursor: default;
+    opacity: 1;
+}
+.status-button:disabled:not(.is-current) { opacity: .6; }
+
+/* Detalle de alerta: título de evidencia legible y etiquetas a su tamaño */
+.evidence-title { color: var(--text) !important; font-weight: 600; }
+.detail-item .badge { width: auto !important; display: inline-block; }

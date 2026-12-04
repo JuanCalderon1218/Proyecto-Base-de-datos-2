@@ -116,7 +116,7 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 |---|---|---|
 | `_id` | ObjectId | Identificador interno de MongoDB |
 | `event_id` | string | Identificador funcional EVT-XXXXXXXX |
-| `user_id` | string | Usuario asociado al evento |
+| `user_id` | string | Usuario de la base monitoreada que realizó la operación (no es una cuenta del sistema) |
 | `operation` | string | READ, INSERT, UPDATE o DELETE |
 | `collection` | string | Colección NoSQL afectada |
 | `records_affected` | integer | Cantidad de registros afectados |
@@ -151,6 +151,21 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 | `event_timestamp` | datetime | Fecha del evento |
 | `created_at` | datetime | Fecha de creación |
 | `updated_at` | datetime | Fecha de actualización |
+| `reviewed_by` | string/opcional | Cuenta del sistema que cambió el estado de la alerta |
+| `reviewed_at` | datetime/opcional | Fecha del último cambio de estado |
+
+### Colección `sessions`
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `_id` | ObjectId | Identificador interno de MongoDB |
+| `session_id` | string | Identificador funcional SES-XXXXXXXX incluido en el JWT |
+| `username` | string | Cuenta del sistema que inició sesión |
+| `role` | string | Rol de la cuenta al iniciar sesión |
+| `started_at` | datetime | Inicio de la sesión en UTC |
+| `expires_at` | datetime | Vencimiento de la sesión en UTC |
+| `ended_at` | datetime/null | Cierre de la sesión, si el usuario la cerró |
+| `status` | string | active o closed |
 
 ### Colección `integration_history`
 
@@ -159,7 +174,7 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 | `_id` | ObjectId | Identificador interno del historial |
 | `alert_id` | string | Identificador de la alerta vinculada |
 | `provider` | string | Proveedor: discord o github |
-| `status` | string/opcional | sent, created, skipped o failed para integraciones automáticas |
+| `status` | string | sent, created, skipped o failed |
 | `result` | object | Respuesta o metadatos de la integración |
 | `error` | string/null | Motivo de omisión o error, cuando corresponde |
 | `executed_by` | string | system o usuario que invocó la integración |
@@ -171,18 +186,37 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 |---|---|---|
 | `_id` | string | Identificador fijo del estado: change_stream |
 | `resume_token` | object | Último resume token procesado de MongoDB Change Streams |
+| `counters` | object | Contadores del agente (cambios, lotes enviados y fallidos, últimas fechas) |
 | `updated_at` | datetime | Fecha de la última actualización del token en UTC |
+
+### Colección `usage_metrics`
+
+| Campo | Tipo | Descripción |
+|---|---|---|
+| `_id` | string | Identificador fijo del documento: global |
+| `tracking_since` | string | Fecha desde la que se acumulan las métricas |
+| `requests_total` | integer | Solicitudes HTTP atendidas |
+| `errors_total` | integer | Solicitudes con estado 400 o superior |
+| `total_latency_seconds` | double | Suma de latencias para calcular el promedio |
+| `max_latency_seconds` | double | Latencia máxima registrada |
+| `by_status` | array | Pares [estado HTTP, cantidad] |
+| `by_method` | array | Pares [método HTTP, cantidad] |
+| `by_path` | array | Pares [ruta, cantidad] |
+| `latency_buckets` | array | Histograma acumulado de latencias |
+| `recent` | array | Solicitudes de los últimos 15 minutos |
+| `updated_at` | datetime | Último guardado en UTC |
 
 
 ## Diagrama lógico de entidades
 
-Las relaciones son **lógicas**, basadas en los campos `user_id`, `event_id` y `alert_id`.
+Las relaciones son **lógicas**, basadas en los campos `username`, `event_id`, `alert_id` y `reviewed_by`. El campo `user_id` de `events` y `alerts` identifica al usuario de la **base monitoreada** (por ejemplo, `usuario01`), no a una cuenta del sistema. `monitor_state` y `usage_metrics` guardan el estado interno del agente y de las métricas, por eso no se relacionan con otras colecciones.
 
 ```mermaid
 erDiagram
-    USERS ||--o{ EVENTS : "genera"
-    USERS ||--o{ ALERTS : "asociado a"
+    USERS ||--o{ SESSIONS : "inicia"
+    USERS ||--o{ ALERTS : "revisa (reviewed_by)"
     EVENTS ||--o| ALERTS : "puede originar"
+    ALERTS ||--o{ INTEGRATION_HISTORY : "notifica"
 
     USERS {
         ObjectId _id
@@ -193,10 +227,21 @@ erDiagram
         datetime created_at
     }
 
+    SESSIONS {
+        ObjectId _id
+        string session_id
+        string username
+        string role
+        datetime started_at
+        datetime expires_at
+        datetime ended_at
+        string status
+    }
+
     EVENTS {
         ObjectId _id
         string event_id
-        string user_id
+        string user_id "usuario de la base monitoreada"
         string operation
         string collection
         int records_affected
@@ -218,7 +263,32 @@ erDiagram
         int score
         string status
         int occurrence_count
+        string reviewed_by
         datetime created_at
+    }
+
+    INTEGRATION_HISTORY {
+        ObjectId _id
+        string alert_id
+        string provider
+        string status
+        string executed_by
+        datetime created_at
+    }
+
+    MONITOR_STATE {
+        string _id
+        object resume_token
+        object counters
+        datetime updated_at
+    }
+
+    USAGE_METRICS {
+        string _id
+        int requests_total
+        int errors_total
+        array by_path
+        datetime updated_at
     }
 ```
 
@@ -378,11 +448,17 @@ uvicorn backend.app.main:app --reload
 
 ## Simulación
 
-Ejemplo de demostración completa:
+El simulador envía eventos de prueba a `EVENT_API_URL` con la `EVENT_API_KEY` del archivo `.env`. Antes de empezar comprueba que el servidor esté activo (Render Free puede tardar cerca de un minuto en despertar).
 
-```bash
-python simulator/simulator.py --mode demo
-```
+| Escenario | Comando | Alerta esperada |
+|---|---|---|
+| Actividad normal | `python simulator/simulator.py --mode normal --count 20` | Ninguna |
+| Eliminación masiva | `python simulator/simulator.py --mode mass-delete` | `MASS_DELETE` (crítica) |
+| Fallos repetidos | `python simulator/simulator.py --mode failures --count 10` | `REPEATED_FAILURES` (sube a alta al décimo fallo) |
+| Alta frecuencia | `python simulator/simulator.py --mode high-frequency` | `HIGH_FREQUENCY` (120 eventos en paralelo) |
+| Horario inusual | `python simulator/simulator.py --mode unusual-hour` | `UNUSUAL_HOUR` |
+| Desviación de comportamiento | `python simulator/simulator.py --mode behavior-deviation` | `BEHAVIOR_DEVIATION` |
+| Demostración completa | `python simulator/simulator.py --mode demo` | Todas las anteriores |
 
 ## Documentación académica
 
@@ -406,7 +482,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 
 | Integración | Disparador y funcionamiento | Evidencia |
 |---|---|---|
-| **Discord** | Enviar aviso cuando se crea una alerta nueva y hay webhook configurado. | Registro `discord: sent` en `integration_history`. |
+| **Discord** | Enviar aviso cuando se crea una alerta nueva o cuando una alerta sube de severidad, si hay webhook configurado. | Registro `discord: sent` en `integration_history`. |
 | **GitHub Issues** | Crear Issue automáticamente si la severidad es **high** o **critical**. Para severidad baja/media se omite. | [Issue #6: CRITICAL, ALT-ED529A2F](https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/issues/6). |
 | **Visual Studio Code** | La extensión **NoSQL Anomaly Monitor** consulta eventos/alertas y envía pruebas a `POST /events`. | [Código y guía de instalación](vscode-extension/README.md). |
 
@@ -420,7 +496,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 
 **Alcance:** las pruebas enviadas desde VS Code **no borran documentos reales**; registran eventos de prueba en la API. El **agente de monitoreo en vivo** (`backend/app/monitor/`) se ejecuta en la nube, dentro del servicio de Render, y utiliza **MongoDB Change Streams** para observar inserciones, actualizaciones y eliminaciones reales de la base del cliente con un usuario de solo lectura; guarda el *resume token* para no perder cambios tras un reinicio. Las lecturas y operaciones fallidas requieren eventos instrumentados o simulados. Detalle: [Monitoreo en vivo](docs/monitoreo.md).
 
-**Publicación:** la extensión está publicada en Visual Studio Marketplace (publicador `calderonmango`, versión 1.1.1) y también puede instalarse por VSIX. Incluye el detalle de cada alerta con sus reglas y el indicador de monitoreo en vivo.
+**Publicación:** la extensión está publicada en Visual Studio Marketplace (publicador `calderonmango`, versión 1.1.2) y también puede instalarse por VSIX. Incluye el detalle de cada alerta con sus reglas y el indicador de monitoreo en vivo.
 
 **Documentación adicional:** [Guía técnica e integraciones en GitHub Pages](https://juancalderon1218.github.io/Proyecto-Base-de-datos-2/integraciones/) · [Anexo académico FD05](Documentacion/FD05_Anexo_Integraciones_CALDERON_MANGO_2026.md).
 

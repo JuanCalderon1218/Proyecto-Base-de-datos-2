@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 /* Pagina: Monitoreo en vivo (GET /monitor/status). */
 
 let monitorTimer;
@@ -23,7 +29,7 @@ function setText(id, value) {
 }
 
 function formatDateTime(value) {
-    return value ? new Date(value).toLocaleString("es-PE") : "—";
+    return value ? toUtcDate(value).toLocaleString("es-PE") : "—";
 }
 
 async function loadMonitor() {

@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 document.addEventListener(
     "DOMContentLoaded",
     async () => {
@@ -400,7 +406,7 @@ function formatDate(
 
 
     const date =
-        new Date(timestamp);
+        toUtcDate(timestamp);
 
 
     return date.toLocaleString(

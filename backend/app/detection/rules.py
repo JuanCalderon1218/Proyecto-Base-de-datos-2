@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from statistics import mean, pstdev
 
 from backend.app.detection.config import (
+    BEHAVIOR_MIN_RECORDS,
     BEHAVIOR_MIN_SAMPLES,
     BEHAVIOR_Z_THRESHOLD,
     BUSINESS_UTC_OFFSET,
@@ -204,10 +205,11 @@ async def detect_repeated_failures(
     durante una ventana de tiempo.
     """
 
-    # Si esta operación fue correcta,
-    # igualmente consultamos el histórico.
-    # Esto permite detectar una secuencia
-    # reciente de fallos.
+    # Solo se evalúan las operaciones fallidas:
+    # una operación exitosa no debe marcarse
+    # como anómala por fallos anteriores.
+    if event.get("success", True):
+        return None
 
     timestamp = normalize_timestamp(
         event["timestamp"]
@@ -266,6 +268,11 @@ async def detect_behavior_deviation(
 
     Se utiliza media y desviación estándar.
     """
+
+    # Operaciones pequeñas no representan riesgo
+    # aunque sean distintas al historial.
+    if event.get("records_affected", 0) < BEHAVIOR_MIN_RECORDS:
+        return None
 
     cursor = (
         database["events"]

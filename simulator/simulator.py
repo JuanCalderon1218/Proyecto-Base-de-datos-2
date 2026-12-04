@@ -2,6 +2,7 @@ import argparse
 import os
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -45,6 +46,11 @@ OPERATIONS = [
 ]
 
 
+# Tiempo máximo de espera por evento. Un evento que genera una alerta
+# también notifica a Discord y GitHub, por eso se deja margen.
+REQUEST_TIMEOUT = 30.0
+
+
 def send_event(event: dict) -> None:
     """
     Envía un evento al backend.
@@ -52,13 +58,13 @@ def send_event(event: dict) -> None:
 
     try:
         response = httpx.post(
-    	API_URL,
-    	json=event,
-    	headers={
-        	"X-API-Key": EVENT_API_KEY,
-    	},
-    	timeout=5.0,
-	)
+            API_URL,
+            json=event,
+            headers={
+                "X-API-Key": EVENT_API_KEY,
+            },
+            timeout=REQUEST_TIMEOUT,
+        )
 
         response.raise_for_status()
 
@@ -79,6 +85,12 @@ def send_event(event: dict) -> None:
             "Verifica que el servidor esté ejecutándose."
         )
 
+    except httpx.TimeoutException:
+        print(
+            "[ERROR] El servidor tardó demasiado en responder. "
+            "El evento pudo haberse registrado; revisa la página Eventos."
+        )
+
     except httpx.HTTPStatusError as error:
         print(
             f"[ERROR HTTP] "
@@ -88,6 +100,40 @@ def send_event(event: dict) -> None:
 
     except Exception as error:
         print(f"[ERROR] {error}")
+
+
+def wake_up_server() -> bool:
+    """
+    Despierta el servidor antes de simular. Render Free suspende el
+    servicio sin visitas y la primera respuesta puede tardar ~1 minuto.
+    """
+
+    base_url = API_URL.rsplit("/events", 1)[0]
+
+    print("Comprobando que el servidor esté activo...")
+
+    for attempt in range(1, 4):
+        try:
+            response = httpx.get(
+                f"{base_url}/health",
+                timeout=60.0,
+            )
+
+            if response.status_code == 200:
+                print("Servidor activo.\n")
+                return True
+
+        except httpx.HTTPError:
+            pass
+
+        print(f"El servidor aún no responde (intento {attempt}/3)...")
+
+    print(
+        "[ERROR] El servidor no respondió. "
+        "Revisa EVENT_API_URL en el archivo .env."
+    )
+    return False
+
 
 def simulate_behavior_deviation():
     print("\n--- DESVIACIÓN DE COMPORTAMIENTO ---\n")
@@ -205,13 +251,16 @@ def simulate_failures(count: int, delay: float) -> None:
 
 def simulate_high_frequency(count: int) -> None:
     """
-    Genera muchas operaciones en poco tiempo.
+    Simula muchas operaciones del mismo usuario en pocos segundos.
+
+    Los eventos se envían en paralelo para que lleguen más de 100 en
+    menos de 60 segundos, aunque cada solicitud a la nube tarde ~1 s.
     """
 
     print("\n--- ALTA FRECUENCIA ---\n")
 
-    for _ in range(count):
-        event = {
+    events = [
+        {
             "user_id": "usuario03",
             "operation": random.choice(
                 ["READ", "UPDATE"]
@@ -225,12 +274,18 @@ def simulate_high_frequency(count: int) -> None:
             ),
             "success": True,
         }
+        for _ in range(count)
+    ]
 
-        send_event(event)
+    started = time.monotonic()
 
-        # Pausa muy pequeña para generar
-        # muchas operaciones rápidamente.
-        time.sleep(0.02)
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        list(executor.map(send_event, events))
+
+    print(
+        f"\n{count} eventos enviados en "
+        f"{time.monotonic() - started:.1f} segundos."
+    )
 
 
 def simulate_unusual_hour() -> None:
@@ -376,8 +431,8 @@ def main():
     parser.add_argument(
         "--count",
         type=int,
-        default=20,
-        help="Cantidad de eventos",
+        default=None,
+        help="Cantidad de eventos (por defecto 20; 120 en alta frecuencia)",
     )
 
     parser.add_argument(
@@ -388,6 +443,12 @@ def main():
     )
 
     args = parser.parse_args()
+
+    if not wake_up_server():
+        return
+
+    if args.count is None:
+        args.count = 120 if args.mode == "high-frequency" else 20
 
     if args.mode == "normal":
         simulate_normal(

@@ -81,7 +81,8 @@ def describe_rules() -> dict:
             "levels": [
                 {
                     "condition": f"Puntaje z mayor o igual a {config.BEHAVIOR_Z_THRESHOLD:g} "
-                                 f"(con al menos {config.BEHAVIOR_MIN_SAMPLES} eventos de historial)",
+                                 f"(con al menos {config.BEHAVIOR_MIN_SAMPLES} eventos de historial "
+                                 f"y {config.BEHAVIOR_MIN_RECORDS} o más registros afectados)",
                     "score": 30,
                 },
             ],

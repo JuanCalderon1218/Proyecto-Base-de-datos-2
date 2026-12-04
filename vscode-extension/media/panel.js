@@ -17,7 +17,7 @@
     for(const a of rows.slice(0,25)) {
       const tr=document.createElement('tr'); tr.className='clickable';
       td(tr,a.alert_id); td(tr,a.user_id); td(tr,(a.types||[]).join(' + ')||a.signature||a.operation); td(tr,a.score);
-      td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,a.status);
+      td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,statusLabel(a.status));
       tr.dataset.id=a.alert_id;tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label','Ver detalle de '+a.alert_id);
       const open=()=>{selectRow(a.alert_id);send('alertDetails',{id:a.alert_id});};
       tr.addEventListener('click',open);tr.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open();}});b.appendChild(tr);
@@ -30,6 +30,11 @@
     const box=$('alertDetails'); box.hidden=false; box.replaceChildren();
     box.scrollIntoView({behavior:'smooth',block:'start'}); return box;
   }
+  // La API devuelve fechas en UTC; si no traen zona horaria se interpretan como UTC.
+  const toDate = v => { const t=String(v); return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(t)?t:t+'Z'); };
+  const fmtDate = v => v ? toDate(v).toLocaleString('es-PE') : '—';
+  const STATUS = {pending:'Pendiente',reviewed:'Revisada',resolved:'Resuelta'};
+  const statusLabel = v => STATUS[v] || v || '—';
   function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;}
   function renderAlertDetail(d) {
     const box=showDetailBox(); selectRow(d.alert_id);
@@ -39,9 +44,9 @@
     head.appendChild(el('span','Score '+(d.score??0)+'/100','ad-score'));
     const close=el('button','Cerrar','ad-close');close.addEventListener('click',()=>{box.hidden=true;selectRow(null);});
     head.appendChild(close); box.appendChild(head);
-    const fmt=v=>v?new Date(v).toLocaleString('es-PE'):'—';
+    const fmt=fmtDate;
     const grid=el('dl',null,'ad-grid');
-    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',d.status],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.last_seen_at)]]){
+    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',statusLabel(d.status)],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.updated_at||d.created_at)]]){
       grid.appendChild(el('dt',k)); grid.appendChild(el('dd',v==null||v===''?'—':v));
     }
     box.appendChild(grid);
@@ -64,7 +69,7 @@
     if(!rows?.length){const li=document.createElement('li');li.textContent='No hay registros de integración.';list.appendChild(li);return;}
     for(const row of rows.slice(0,10)) {
       const li=document.createElement('li');li.textContent=`${String(row.provider||'integración').toUpperCase()} · ${row.status||'registrado'}`;
-      const sm=document.createElement('small');sm.textContent=`${row.alert_id||'—'} · ${row.created_at?new Date(row.created_at).toLocaleString('es-PE'):'—'}`;
+      const sm=document.createElement('small');sm.textContent=`${row.alert_id||'—'} · ${fmtDate(row.created_at)}`;
       li.appendChild(sm);list.appendChild(li);
     }
   }
@@ -76,7 +81,7 @@
     if(!m.enabled){setText('liveState','Desactivado');setText('liveDetail',m.message||'Configura SOURCE_MONGO_URI en el servidor.');return;}
     setText('liveState',live?'Activo · vigilando cambios reales':'Reconectando…');
     setText('liveDetail',live?'Cada INSERT, UPDATE o DELETE de la base del cliente se analiza automáticamente.':(m.last_error||'Esperando conexión con la base del cliente.'));
-    const fmt=v=>v?new Date(v).toLocaleString('es-PE'):'—';
+    const fmt=fmtDate;
     const rows=[['Base vigilada',m.database],['Colecciones',(m.collections||[]).join(', ')],['Cambios detectados',m.changes_seen],['Lotes enviados al detector',m.batches_sent],['Último cambio',fmt(m.last_change_at)]];
     for(const [k,v] of rows){const li=document.createElement('li');li.textContent=k;const sm=document.createElement('small');sm.textContent=String(v==null?'—':v);li.appendChild(sm);stats.appendChild(li);}
   }

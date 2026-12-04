@@ -71,7 +71,7 @@ La extensión propia [NoSQL Anomaly Monitor](https://github.com/JuanCalderon1218
 4. Guardar la `EVENT_API_KEY` y usar **Iniciar sesión** con las credenciales del dashboard.
 5. Actualizar la vista y ejecutar un evento normal antes de una prueba anómala.
 
-La extensión está publicada en Microsoft Marketplace por `calderonmango` (versión 1.1.1); los cambios de cada versión se registran en `vscode-extension/CHANGELOG.md`.
+La extensión está publicada en Microsoft Marketplace por `calderonmango` (versión 1.1.2); los cambios de cada versión se registran en `vscode-extension/CHANGELOG.md`.
 
 ## Pruebas ejecutadas
 

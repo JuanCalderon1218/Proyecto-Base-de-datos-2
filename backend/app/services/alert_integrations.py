@@ -5,6 +5,7 @@ from backend.app.database.connection import database
 from backend.app.observability import logger
 from backend.app.services.integrations import (
     create_github_issue,
+    safe_error_message,
     send_discord_alert,
 )
 
@@ -42,10 +43,18 @@ async def _save_history(
         )
 
 
-async def dispatch_alert_integrations(alert_id: str) -> dict:
+async def _issue_already_created(alert_id: str) -> bool:
+    """Evita abrir dos Issues para la misma alerta."""
+    existing = await database["integration_history"].find_one(
+        {"alert_id": alert_id, "provider": "github", "status": "created"}
+    )
+    return existing is not None
+
+
+async def dispatch_alert_integrations(alert_id: str, escalated: bool = False) -> dict:
     """
-    Envía Discord para cada alerta nueva y crea GitHub Issues
-    solamente para severidad high o critical.
+    Envía Discord para cada alerta nueva (o que sube de severidad)
+    y crea GitHub Issues solamente para severidad high o critical.
 
     Los fallos de servicios externos se registran, pero nunca
     cancelan la creación de la alerta ni la respuesta de ingesta.
@@ -59,6 +68,10 @@ async def dispatch_alert_integrations(alert_id: str) -> dict:
 
     outcomes = {}
     severity = str(alert.get("severity") or "").lower()
+    note = (
+        f"La alerta subio de severidad a {severity}."
+        if escalated else None
+    )
 
     # Discord: notificar cada alerta nueva si hay webhook configurado.
     if not settings.discord_webhook_url:
@@ -71,17 +84,18 @@ async def dispatch_alert_integrations(alert_id: str) -> dict:
         )
     else:
         try:
-            result = await send_discord_alert(alert)
+            result = await send_discord_alert(alert, note)
             outcomes["discord"] = {"status": "sent", **result}
             await _save_history(alert_id, "discord", "sent", result=result)
             logger.info("discord_auto_notification_sent alert_id=%s", alert_id)
         except Exception as exc:
-            outcomes["discord"] = {"status": "failed", "error": str(exc)}
+            message = safe_error_message(exc)
+            outcomes["discord"] = {"status": "failed", "error": message}
             await _save_history(
                 alert_id,
                 "discord",
                 "failed",
-                error=str(exc)[:1000],
+                error=message,
             )
             logger.exception("discord_auto_notification_failed alert_id=%s", alert_id)
 
@@ -97,6 +111,11 @@ async def dispatch_alert_integrations(alert_id: str) -> dict:
             "skipped",
             error="La severidad no alcanza high o critical",
         )
+    elif await _issue_already_created(alert_id):
+        outcomes["github"] = {
+            "status": "skipped",
+            "reason": "issue_already_created",
+        }
     elif not settings.github_token:
         outcomes["github"] = {
             "status": "skipped",
@@ -110,17 +129,18 @@ async def dispatch_alert_integrations(alert_id: str) -> dict:
         )
     else:
         try:
-            result = await create_github_issue(alert)
+            result = await create_github_issue(alert, note)
             outcomes["github"] = {"status": "created", **result}
             await _save_history(alert_id, "github", "created", result=result)
             logger.info("github_auto_issue_created alert_id=%s", alert_id)
         except Exception as exc:
-            outcomes["github"] = {"status": "failed", "error": str(exc)}
+            message = safe_error_message(exc)
+            outcomes["github"] = {"status": "failed", "error": message}
             await _save_history(
                 alert_id,
                 "github",
                 "failed",
-                error=str(exc)[:1000],
+                error=message,
             )
             logger.exception("github_auto_issue_failed alert_id=%s", alert_id)
 

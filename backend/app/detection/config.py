@@ -33,6 +33,8 @@ UNUSUAL_HOUR_END = 6
 
 BEHAVIOR_MIN_SAMPLES = 20
 BEHAVIOR_Z_THRESHOLD = 3.0
+# Por debajo de esta cantidad la operación se considera de bajo impacto.
+BEHAVIOR_MIN_RECORDS = 100
 
 
 # -----------------------------

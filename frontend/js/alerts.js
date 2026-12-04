@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 let selectedAlertId = null;
 
 
@@ -360,10 +366,6 @@ async function openAlertDetail(
     alertId
 ) {
 
-    console.log(
-        "Abriendo alerta:",
-        alertId
-    );
 
     selectedAlertId =
         alertId;
@@ -398,10 +400,6 @@ async function openAlertDetail(
             await response.json();
 
 
-        console.log(
-            "Detalle recibido:",
-            alertData
-        );
 
 
         document.getElementById(
@@ -448,6 +446,43 @@ async function openAlertDetail(
             );
 
 
+        document.getElementById(
+            "modalStatus"
+        ).innerHTML =
+            createStatusBadge(
+                alertData.status
+            );
+
+        document.getElementById(
+            "modalOccurrences"
+        ).textContent =
+            alertData.occurrence_count ?? 1;
+
+        document.getElementById(
+            "modalCreated"
+        ).textContent =
+            formatDate(alertData.created_at);
+
+        document.getElementById(
+            "modalUpdated"
+        ).textContent =
+            formatDate(alertData.updated_at);
+
+        document.getElementById(
+            "modalReviewer"
+        ).textContent =
+            alertData.reviewed_by || "-";
+
+        // Marca el botón del estado actual.
+        document.querySelectorAll(
+            ".status-button"
+        ).forEach(button => {
+            const current =
+                button.dataset.status === alertData.status;
+            button.classList.toggle("is-current", current);
+            button.disabled = current;
+        });
+
         renderReasons(
             alertData.reasons
         );
@@ -469,9 +504,6 @@ async function openAlertDetail(
         );
 
 
-        console.log(
-            "Modal abierto"
-        );
 
 
     } catch (error) {
@@ -757,9 +789,7 @@ function formatDate(
     }
 
 
-    return new Date(
-        timestamp
-    ).toLocaleString(
+    return toUtcDate(timestamp).toLocaleString(
         "es-PE",
         {
             year: "numeric",

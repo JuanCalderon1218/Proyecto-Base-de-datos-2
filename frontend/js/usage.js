@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 let timelineChart;
 let methodsChart;
 let statusChart;
@@ -38,7 +44,9 @@ async function loadUsage() {
         setUsageValue("usageRecent", data.requests_last_5m);
         setUsageValue("usageUptime", formatDuration(data.uptime_seconds));
         setUsageValue("usageCache", String(data.cache_backend || "memory").toUpperCase());
-        setUsageValue("usageScope", "Proceso actual");
+        setUsageValue("usageScope", data.tracking_since
+            ? "Desde " + toUtcDate(data.tracking_since).toLocaleDateString("es-PE")
+            : "Acumulado");
 
         renderTimeline(data.requests_by_minute || []);
         renderMethods(data.requests_by_method || {});
@@ -78,7 +86,7 @@ function renderTimeline(items) {
     timelineChart = createOrUpdateChart(timelineChart, "usageTimeline", {
         type: "line",
         data: {
-            labels: items.map(item => new Date(item.timestamp).toLocaleTimeString("es-PE", {hour:"2-digit",minute:"2-digit"})),
+            labels: items.map(item => toUtcDate(item.timestamp).toLocaleTimeString("es-PE", {hour:"2-digit",minute:"2-digit"})),
             datasets: [
                 {label:"Solicitudes",data:items.map(item=>item.requests),borderColor:"#2563eb",tension:0.3},
                 {label:"Errores",data:items.map(item=>item.errors),borderColor:"#dc2626",tension:0.3}

@@ -171,6 +171,7 @@ class Metrics:
         self._lock = Lock()
         self._started_monotonic = time.monotonic()
         self._started_at = datetime.now(timezone.utc)
+        self._tracking_since = self._started_at
         self.requests_total = 0
         self.errors_total = 0
         self.total_latency_seconds = 0.0
@@ -224,6 +225,69 @@ class Metrics:
                 (now, status, method_name, path_name, latency)
             )
             self._prune_recent(now)
+
+    # Cantidad máxima de solicitudes recientes que se guardan en MongoDB.
+    MAX_PERSISTED_RECENT = 3000
+
+    def export_state(self) -> dict:
+        """Estado acumulado para guardarlo en MongoDB (sin claves con puntos)."""
+        with self._lock:
+            self._prune_recent(time.time())
+            return {
+                "tracking_since": self._tracking_since.isoformat(),
+                "requests_total": self.requests_total,
+                "errors_total": self.errors_total,
+                "total_latency_seconds": self.total_latency_seconds,
+                "max_latency_seconds": self.max_latency_seconds,
+                "by_status": [[k, v] for k, v in self.by_status.items()],
+                "by_method": [[k, v] for k, v in self.by_method.items()],
+                "by_path": [[k, v] for k, v in self.by_path.items()],
+                "latency_buckets": [[k, v] for k, v in self.latency_buckets.items()],
+                "recent": [
+                    list(item)
+                    for item in list(self._recent_requests)[-self.MAX_PERSISTED_RECENT:]
+                ],
+            }
+
+    def restore(self, state: dict | None) -> None:
+        """Suma al proceso actual los contadores guardados antes del reinicio."""
+        if not state:
+            return
+        with self._lock:
+            since = state.get("tracking_since")
+            if since:
+                try:
+                    parsed = datetime.fromisoformat(since)
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    self._tracking_since = min(self._tracking_since, parsed)
+                except ValueError:
+                    pass
+            self.requests_total += int(state.get("requests_total", 0))
+            self.errors_total += int(state.get("errors_total", 0))
+            self.total_latency_seconds += float(state.get("total_latency_seconds", 0.0))
+            self.max_latency_seconds = max(
+                self.max_latency_seconds,
+                float(state.get("max_latency_seconds", 0.0)),
+            )
+            for field, target in (
+                ("by_status", self.by_status),
+                ("by_method", self.by_method),
+                ("by_path", self.by_path),
+            ):
+                for key, value in state.get(field) or []:
+                    target[str(key)] += int(value)
+            for key, value in state.get("latency_buckets") or []:
+                if str(key) in self.latency_buckets:
+                    self.latency_buckets[str(key)] += int(value)
+            recent = [
+                tuple(item) for item in state.get("recent") or []
+                if isinstance(item, (list, tuple)) and len(item) == 5
+            ]
+            if recent:
+                merged = sorted(recent + list(self._recent_requests), key=lambda item: item[0])
+                self._recent_requests = deque(merged)
+                self._prune_recent(time.time())
 
     def snapshot(self):
         now = time.time()
@@ -314,6 +378,7 @@ class Metrics:
                 "requests_last_15m": len(recent_15m),
                 "uptime_seconds": round(uptime_seconds, 1),
                 "started_at": self._started_at.isoformat(),
+                "tracking_since": self._tracking_since.isoformat(),
                 "requests_by_status": dict(self.by_status),
                 "requests_by_method": dict(self.by_method),
                 "requests_by_path": [
@@ -331,12 +396,75 @@ class Metrics:
                     "le_seconds": None,
                     "count": self.latency_buckets["+Inf"],
                 }],
-                "scope": "Proceso actual; los contadores se reinician al reiniciar la aplicacion.",
+                "scope": "Acumulado; se guarda en MongoDB y se conserva tras los reinicios.",
             }
 
 
 metrics = Metrics()
 dashboard_cache = DashboardCache(ttl_seconds=30)
+
+
+USAGE_COLLECTION = "usage_metrics"
+USAGE_DOCUMENT_ID = "global"
+
+
+class UsagePersistence:
+    """Guarda periódicamente las métricas de uso en MongoDB.
+
+    Render Free suspende el servicio tras un tiempo sin visitas; sin esta
+    persistencia el dashboard de utilización volvería a cero en cada
+    reinicio.
+    """
+
+    def __init__(self, collection, source: Metrics, interval_seconds: float = 30.0):
+        self.collection = collection
+        self.source = source
+        self.interval_seconds = interval_seconds
+        self._task = None
+
+    async def load(self) -> None:
+        try:
+            document = await self.collection.find_one({"_id": USAGE_DOCUMENT_ID})
+            self.source.restore(document)
+        except Exception as exc:  # noqa: BLE001 - las métricas no deben impedir el arranque
+            logger.warning("usage_metrics_load_failed error_type=%s", type(exc).__name__)
+
+    async def save(self) -> None:
+        try:
+            state = self.source.export_state()
+            state["updated_at"] = datetime.now(timezone.utc)
+            await self.collection.replace_one(
+                {"_id": USAGE_DOCUMENT_ID},
+                state,
+                upsert=True,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("usage_metrics_save_failed error_type=%s", type(exc).__name__)
+
+    async def _loop(self) -> None:
+        import asyncio
+
+        while True:
+            await asyncio.sleep(self.interval_seconds)
+            await self.save()
+
+    def start(self) -> None:
+        import asyncio
+
+        if self._task is None:
+            self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        import asyncio
+
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._task = None
+        await self.save()
 
 
 def should_track_request(path: str) -> bool:

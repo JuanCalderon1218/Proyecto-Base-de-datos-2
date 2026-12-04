@@ -28,6 +28,7 @@ from backend.app.schemas.event import (
 )
 from backend.app.services.alert_service import (
     create_or_merge_alert,
+    severity_escalated,
 )
 from backend.app.services.alert_integrations import dispatch_alert_integrations
 from backend.app.observability import dashboard_cache, logger
@@ -126,11 +127,16 @@ async def create_event(
             "merged"
         ]
 
-        # Notificar solo cuando se crea una alerta nueva.
-        # Si se agrupa con una alerta existente, se evitan mensajes repetidos.
-        if not alert_merged:
+        # Se notifica cuando se crea una alerta nueva o cuando una
+        # alerta agrupada sube de severidad. Las repeticiones con la
+        # misma severidad no generan mensajes duplicados.
+        if not alert_merged or severity_escalated(
+            alert_result.get("previous_severity"),
+            alert_result.get("severity"),
+        ):
             integration_results = await dispatch_alert_integrations(
-                alert_id
+                alert_id,
+                escalated=alert_merged,
             )
 
     # -------------------------

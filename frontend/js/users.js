@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 let selectedPasswordUser = null;
 
 
@@ -742,9 +748,7 @@ function formatDate(
     }
 
 
-    return new Date(
-        value
-    ).toLocaleString(
+    return toUtcDate(value).toLocaleString(
         "es-PE",
         {
             year:

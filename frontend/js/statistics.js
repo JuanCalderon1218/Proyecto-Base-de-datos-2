@@ -64,10 +64,10 @@ async function loadAllStatistics() {
 
     await Promise.all([
         loadSummary(),
-        loadSeverityStatistics(),
-        loadOperationStatistics(),
+        loadSeverityStatistics(days),
+        loadOperationStatistics(days),
         loadDailyStatistics(days),
-        loadUserStatistics()
+        loadUserStatistics(days)
     ]);
 
 }
@@ -170,11 +170,11 @@ async function loadSummary() {
    SEVERIDAD
 ========================= */
 
-async function loadSeverityStatistics() {
+async function loadSeverityStatistics(days) {
 
     const response =
         await apiFetch(
-            "/statistics/alerts-by-severity"
+            `/statistics/alerts-by-severity?days=${days}`
         );
 
 
@@ -283,11 +283,11 @@ async function loadSeverityStatistics() {
    OPERACIONES
 ========================= */
 
-async function loadOperationStatistics() {
+async function loadOperationStatistics(days) {
 
     const response =
         await apiFetch(
-            "/statistics/events-by-operation"
+            `/statistics/events-by-operation?days=${days}`
         );
 
 
@@ -541,11 +541,11 @@ async function loadDailyStatistics(
    USUARIOS
 ========================= */
 
-async function loadUserStatistics() {
+async function loadUserStatistics(days) {
 
     const response =
         await apiFetch(
-            "/statistics/activity-by-user?limit=10"
+            `/statistics/activity-by-user?limit=10&days=${days}`
         );
 
 
@@ -699,11 +699,9 @@ document.getElementById(
     "daysFilter"
 ).addEventListener(
     "change",
-    async event => {
+    async () => {
 
-        await loadDailyStatistics(
-            event.target.value
-        );
+        await loadAllStatistics();
 
     }
 );

@@ -38,7 +38,13 @@ from backend.app.routes.alerts import router as alerts_router
 from backend.app.routes.integrations import (
     router as integrations_router,
 )
-from backend.app.observability import dashboard_cache, logger, metrics, should_track_request
+from backend.app.observability import (
+    UsagePersistence,
+    dashboard_cache,
+    logger,
+    metrics,
+    should_track_request,
+)
 from backend.app.auth.security import require_roles
 from backend.app.config.settings import settings
 from backend.app.auth.security import get_current_user
@@ -82,6 +88,11 @@ async def lifespan(app: FastAPI):
         ]
     )
 
+    # Métricas de uso persistentes (sobreviven a los reinicios de Render).
+    usage_persistence = UsagePersistence(database["usage_metrics"], metrics)
+    await usage_persistence.load()
+    usage_persistence.start()
+
     # Monitoreo en vivo: solo se activa si SOURCE_MONGO_URI esta configurado.
     global live_monitor
     live_monitor = build_monitor(settings, database, logger)
@@ -94,6 +105,7 @@ async def lifespan(app: FastAPI):
     if live_monitor is not None:
         await live_monitor.stop()
 
+    await usage_persistence.stop()
     await dashboard_cache.close()
     await client.close()
 
@@ -101,7 +113,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Detector de Anomalías NoSQL",
     description="API para monitoreo y detección de comportamientos anómalos.",
-    version="0.1.0",
+    version="1.3.0",
     lifespan=lifespan
 )
 

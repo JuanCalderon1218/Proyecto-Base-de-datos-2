@@ -13,6 +13,7 @@ from backend.app.detection.config import (
     HIGH_FREQUENCY_THRESHOLD,
 )
 from backend.app.detection.rules import (
+    detect_behavior_deviation,
     detect_high_frequency,
     detect_mass_operation,
     detect_repeated_failures,
@@ -136,6 +137,17 @@ class RepeatedFailuresTests(unittest.TestCase):
         self.assertIsNone(
             asyncio.run(detect_repeated_failures(build_event(success=False), database))
         )
+
+
+class BehaviorDeviationTests(unittest.TestCase):
+    def test_small_operations_are_not_flagged(self):
+        # Una lectura de 40 registros no es riesgosa aunque el historial sea menor.
+        result = asyncio.run(
+            detect_behavior_deviation({"user_id": "usuario03", "operation": "READ",
+                                       "records_affected": 40}, database=None,
+                                      current_event_id=None)
+        )
+        self.assertIsNone(result)
 
 
 if __name__ == "__main__":

@@ -8,12 +8,14 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     status,
 )
 from fastapi.security import (
     OAuth2PasswordRequestForm,
 )
 
+from backend.app.auth.login_limiter import login_limiter
 from backend.app.auth.security import (
     authenticate_user,
     create_access_token,
@@ -38,11 +40,36 @@ router = APIRouter(
     response_model=Token,
 )
 async def login(
+    request: Request,
     form_data: Annotated[
         OAuth2PasswordRequestForm,
         Depends(),
     ],
 ):
+
+    # Render agrega la IP real del cliente al final de X-Forwarded-For;
+    # se usa la última para que no se pueda falsificar desde el navegador.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_ip = (
+        forwarded.split(",")[-1].strip()
+        or (request.client.host if request.client else None)
+    )
+    limiter_key = login_limiter.key(form_data.username, client_ip)
+    wait_seconds = login_limiter.retry_after(limiter_key)
+
+    if wait_seconds:
+        logger.warning(
+            "login_blocked username=%s",
+            form_data.username,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Demasiados intentos fallidos. "
+                f"Intenta de nuevo en {max(1, wait_seconds // 60)} minuto(s)."
+            ),
+            headers={"Retry-After": str(wait_seconds)},
+        )
 
     user = await authenticate_user(
         form_data.username,
@@ -50,6 +77,7 @@ async def login(
     )
 
     if user is None:
+        login_limiter.register_failure(limiter_key)
         logger.warning(
             "login_failed username=%s",
             form_data.username,
@@ -63,6 +91,8 @@ async def login(
                 "WWW-Authenticate": "Bearer"
             },
         )
+
+    login_limiter.register_success(limiter_key)
 
     session_id = (
         f"SES-{uuid4().hex[:8].upper()}"

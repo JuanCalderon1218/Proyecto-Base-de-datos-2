@@ -56,8 +56,18 @@ loginForm.addEventListener(
 
             if (!response.ok) {
 
-                loginError.textContent =
+                let message =
                     "Usuario o contraseña incorrectos.";
+
+                if (response.status === 429) {
+                    const data =
+                        await response.json().catch(() => ({}));
+                    message =
+                        data.detail ||
+                        "Demasiados intentos fallidos. Intenta más tarde.";
+                }
+
+                loginError.textContent = message;
 
                 return;
             }

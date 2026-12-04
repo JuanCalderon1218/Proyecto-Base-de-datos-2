@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 let operationsChart = null;
 let hourlyChart = null;
 let comparisonChart = null;
@@ -131,10 +137,6 @@ async function loadUsers() {
             await response.json();
 
 
-        console.log(
-            "Usuarios recibidos:",
-            data
-        );
 
 
         select.innerHTML = `
@@ -287,10 +289,6 @@ async function analyzeActivity() {
             await response.json();
 
 
-        console.log(
-            "Análisis recibido:",
-            data
-        );
 
 
         renderAnalysis(
@@ -953,9 +951,7 @@ function formatTime(
     }
 
 
-    return new Date(
-        timestamp
-    ).toLocaleTimeString(
+    return toUtcDate(timestamp).toLocaleTimeString(
         "es-PE",
         {
             hour: "2-digit",

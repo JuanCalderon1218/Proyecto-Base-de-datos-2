@@ -20,7 +20,22 @@ function removeToken() {
 }
 
 
-function logout() {
+async function logout() {
+    const token = getToken();
+
+    // Cierra la sesión también en el servidor para que el token deje de ser válido.
+    if (token) {
+        try {
+            await fetch("/auth/logout", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}` },
+                signal: AbortSignal.timeout(8000),
+            });
+        } catch (error) {
+            // Si el servidor no responde, igual se cierra la sesión local.
+        }
+    }
+
     removeToken();
 
     window.location.href = "/";
@@ -87,12 +102,6 @@ async function getCurrentUser() {
 }
 
 function applyRoleVisibility(user) {
-
-    console.log(
-        "Rol actual:",
-        user.role
-    );
-
 
     document.querySelectorAll(
         ".admin-nav-item"

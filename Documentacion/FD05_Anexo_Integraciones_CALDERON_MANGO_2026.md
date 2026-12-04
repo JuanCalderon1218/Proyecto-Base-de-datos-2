@@ -19,7 +19,7 @@ Se incorporaron dos integraciones automáticas de gestión de alertas y una exte
 
 **GitHub Issues.** Si una alerta nueva alcanza severidad `high` o `critical`, la API de GitHub permite registrar automáticamente una incidencia para seguimiento técnico. Para severidades inferiores, el servicio omite la creación y deja constancia del resultado.
 
-**Visual Studio Code.** Se desarrolló la extensión propia **NoSQL Anomaly Monitor**, versión 1.1.1, publicada en Visual Studio Marketplace por el publicador `calderonmango`. El panel integrado consulta información mediante endpoints autenticados JWT, permite enviar eventos de prueba con `X-API-Key`, representa Score y severidad, muestra el detalle de cada alerta con las reglas detectadas y su motivo, indica el estado del **monitoreo en vivo** de la base del cliente y facilita el acceso a GitHub Issues. Su código fuente, pruebas e instrucciones están en `vscode-extension/`.
+**Visual Studio Code.** Se desarrolló la extensión propia **NoSQL Anomaly Monitor**, versión 1.1.2, publicada en Visual Studio Marketplace por el publicador `calderonmango`. El panel integrado consulta información mediante endpoints autenticados JWT, permite enviar eventos de prueba con `X-API-Key`, representa Score y severidad, muestra el detalle de cada alerta con las reglas detectadas y su motivo, indica el estado del **monitoreo en vivo** de la base del cliente y facilita el acceso a GitHub Issues. Su código fuente, pruebas e instrucciones están en `vscode-extension/`.
 
 GitHub Actions continúa siendo la herramienta de integración continua, documentación, respaldos y despliegue; no debe confundirse con una tercera integración automática de alertas.
 

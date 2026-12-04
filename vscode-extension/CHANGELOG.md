@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 1.1.2 - 2026-12-04
+
+- Corregido: las fechas se mostraban 5 horas adelantadas. Ahora se interpretan en UTC y se muestran en la hora local.
+- Corregido: el dato "Última vez" del detalle de una alerta siempre aparecía vacío; ahora muestra la última actualización.
+- El estado de las alertas se muestra en español (Pendiente, Revisada, Resuelta).
+
 ## 1.1.1 - 2026-12-03
 
 - Corregido: al seleccionar una alerta, el detalle se mostraba al final de la tabla, fuera de la vista. Ahora aparece encima de la tabla y se desplaza automáticamente hasta él.

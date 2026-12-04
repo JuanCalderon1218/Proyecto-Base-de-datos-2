@@ -37,10 +37,6 @@ async function loadUser() {
         await getCurrentUser();
 
 
-    console.log(
-        "Usuario autenticado:",
-        user
-    );
 
 
     document.getElementById(

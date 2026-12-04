@@ -1,3 +1,9 @@
+// Las fechas del API llegan en UTC; si no traen zona horaria se marca como UTC.
+function toUtcDate(value) {
+    const text = String(value);
+    return new Date(/([zZ]|[+-]\d{2}:?\d{2})$/.test(text) ? text : text + "Z");
+}
+
 /* Pagina: Integraciones (GET /integrations/history). */
 
 let integrationRows = [];
@@ -82,7 +88,7 @@ function renderIntegrations() {
     const start = (integrationsPage - 1) * PAGE_SIZE;
     for (const row of rows.slice(start, start + PAGE_SIZE)) {
         const tr = document.createElement("tr");
-        cell(tr, row.created_at ? new Date(row.created_at).toLocaleString("es-PE") : "—");
+        cell(tr, row.created_at ? toUtcDate(row.created_at).toLocaleString("es-PE") : "—");
 
         const prov = document.createElement("span");
         prov.className = "provider " + (row.provider || "");

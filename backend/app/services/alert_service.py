@@ -1,8 +1,28 @@
+import asyncio
+from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from backend.app.database.connection import database
 from backend.app.detection.config import ALERT_MERGE_MINUTES
+
+
+SEVERITY_RANK = {
+    None: 0,
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+    "critical": 4,
+}
+
+# Evita alertas duplicadas cuando llegan eventos simultáneos
+# del mismo usuario con las mismas reglas.
+_merge_locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+
+def severity_escalated(previous: str | None, current: str | None) -> bool:
+    """Indica si una alerta agrupada subió de severidad."""
+    return SEVERITY_RANK.get(current, 0) > SEVERITY_RANK.get(previous, 0)
 
 
 async def create_or_merge_alert(
@@ -14,6 +34,21 @@ async def create_or_merge_alert(
     con una alerta reciente equivalente.
     """
 
+    signature = "|".join(
+        sorted(
+            detection["type"]
+            for detection in analysis["detections"]
+        )
+    )
+
+    async with _merge_locks[f"{event['user_id']}|{signature}"]:
+        return await _create_or_merge_alert(event, analysis)
+
+
+async def _create_or_merge_alert(
+    event: dict,
+    analysis: dict,
+):
     now = datetime.now(timezone.utc)
 
     detection_types = sorted(
@@ -69,6 +104,8 @@ async def create_or_merge_alert(
         return {
             "alert_id": existing_alert["alert_id"],
             "merged": True,
+            "previous_severity": existing_alert.get("severity"),
+            "severity": analysis["severity"],
         }
 
     # Si no existe, creamos una nueva alerta.
@@ -102,4 +139,6 @@ async def create_or_merge_alert(
     return {
         "alert_id": alert_id,
         "merged": False,
+        "previous_severity": None,
+        "severity": analysis["severity"],
     }

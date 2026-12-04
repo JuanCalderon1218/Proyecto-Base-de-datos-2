@@ -3,7 +3,6 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
 
 from backend.app.auth.security import get_current_user
-from fastapi import APIRouter, Query
 
 from backend.app.database.connection import database
 from backend.app.detection.config import BUSINESS_UTC_OFFSET
@@ -26,14 +25,42 @@ BUSINESS_MONGO_TIMEZONE = (
 )
 
 
+def period_start_utc(days: int | None) -> datetime | None:
+    """Inicio del período (en UTC) contando días completos en hora local."""
+    if not days:
+        return None
+    local_timezone = timezone(timedelta(hours=BUSINESS_UTC_OFFSET))
+    start_local = (
+        datetime.now(local_timezone) - timedelta(days=days - 1)
+    ).replace(hour=0, minute=0, second=0, microsecond=0)
+    return start_local.astimezone(timezone.utc)
+
+
+def period_query():
+    return Query(
+        default=None,
+        ge=1,
+        le=90,
+        description="Últimos N días (sin valor: todo el historial).",
+    )
+
+
+def period_match(field: str, days: int | None) -> list[dict]:
+    start = period_start_utc(days)
+    return [{"$match": {field: {"$gte": start}}}] if start else []
+
+
 # ---------------------------------
 # Alertas por severidad
 # ---------------------------------
 
 @router.get("/alerts-by-severity")
-async def alerts_by_severity(current_user=Depends(get_current_user)):
+async def alerts_by_severity(
+    days: int | None = period_query(),
+    current_user=Depends(get_current_user),
+):
 
-    pipeline = [
+    pipeline = period_match("created_at", days) + [
         {
             "$group": {
                 "_id": "$severity",
@@ -78,9 +105,12 @@ async def alerts_by_severity(current_user=Depends(get_current_user)):
 # ---------------------------------
 
 @router.get("/events-by-operation")
-async def events_by_operation(current_user=Depends(get_current_user)):
+async def events_by_operation(
+    days: int | None = period_query(),
+    current_user=Depends(get_current_user),
+):
 
-    pipeline = [
+    pipeline = period_match("timestamp", days) + [
         {
             "$group": {
                 "_id": "$operation",
@@ -128,10 +158,11 @@ async def activity_by_user(
         ge=1,
         le=50,
     ),
-current_user=Depends(get_current_user)
+    days: int | None = period_query(),
+    current_user=Depends(get_current_user),
 ):
 
-    pipeline = [
+    pipeline = period_match("timestamp", days) + [
         {
             "$group": {
                 "_id": "$user_id",
@@ -205,7 +236,7 @@ async def daily_activity(
         ge=1,
         le=90,
     ),
-current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
 
     # Creamos la zona horaria local

@@ -1,8 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
-from fastapi import Response, APIRouter, HTTPException, Query
-
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from backend.app.auth.security import get_current_user
 
@@ -34,7 +32,7 @@ async def get_alerts(
         description="Cantidad de registros a omitir (paginación).",
     ),
     response: Response = None,
-current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     query = {}
 
@@ -78,7 +76,7 @@ current_user=Depends(get_current_user)
 @router.get("/{alert_id}")
 async def get_alert(
     alert_id: str,
-current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     alert = await database[
         "alerts"
@@ -105,7 +103,7 @@ current_user=Depends(get_current_user)
 async def update_alert_status(
     alert_id: str,
     data: AlertStatusUpdate,
-current_user=Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
     alert = await database[
         "alerts"
@@ -128,7 +126,9 @@ current_user=Depends(get_current_user)
         {
             "$set": {
                 "status": data.status,
-                "updated_at": datetime.now().astimezone(),
+                "updated_at": datetime.now(timezone.utc),
+                "reviewed_by": current_user["username"],
+                "reviewed_at": datetime.now(timezone.utc),
             }
         },
     )
