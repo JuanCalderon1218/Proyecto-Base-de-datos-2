@@ -28,6 +28,8 @@ document.addEventListener(
             }
 
 
+            CURRENT_ADMIN = user.username;
+
             document.getElementById(
                 "currentUsername"
             ).textContent =
@@ -130,6 +132,26 @@ async function loadUsers() {
 }
 
 
+let CURRENT_ADMIN = null;
+
+
+function userInitials(name) {
+    const parts = String(name || "").split(/[ ._-]+/).filter(Boolean);
+    const text = parts.length > 1 ? parts[0][0] + parts[1][0] : String(name || "?").slice(0, 2);
+    return text.toUpperCase();
+}
+
+
+function formatLastAccess(value) {
+    if (!value) return "Nunca";
+    const d = toUtcDate(value);
+    const time = d.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === new Date().toDateString()) return "Hoy " + time;
+    if (d.toDateString() === new Date(Date.now() - 86400000).toDateString()) return "Ayer " + time;
+    return d.toLocaleDateString("es-PE") + " " + time;
+}
+
+
 function renderUsers(
     users
 ) {
@@ -139,155 +161,112 @@ function renderUsers(
             "usersTableBody"
         );
 
-
     body.innerHTML = "";
-
 
     users.forEach(
         user => {
 
-            const row =
-                document.createElement(
-                    "tr"
-                );
+            const row = document.createElement("tr");
+            const isSelf = user.username === CURRENT_ADMIN;
+            const isGoogle = user.auth_provider === "google";
+            const name = user.display_name || user.username;
+            const subtitle = isGoogle
+                ? (user.email || "Cuenta de Google")
+                : (user.display_name ? user.username : "Cuenta local");
 
+            const access = isGoogle
+                ? '<span class="badge access-google"><span class="google-dot" aria-hidden="true"></span>Google</span>'
+                : '<span class="badge access-local">Contraseña</span>';
 
-            const isAdmin =
-                user.role === "admin";
+            const role = isSelf
+                ? `<span class="badge access-local">${formatRole(user.role)}</span>`
+                : `<select class="role-select" data-username="${escapeHtml(user.username)}" data-current="${escapeHtml(user.role)}" aria-label="Rol de ${escapeHtml(user.username)}">
+                        <option value="analyst"${user.role === "analyst" ? " selected" : ""}>Analista</option>
+                        <option value="admin"${user.role === "admin" ? " selected" : ""}>Administrador</option>
+                   </select>`;
 
-
-            const statusBadge =
-                user.active
-                    ? `
-                        <span
-                            class="badge badge-success"
-                        >
-                            Activo
-                        </span>
-                    `
-                    : `
-                        <span
-                            class="badge badge-error"
-                        >
-                            Inactivo
-                        </span>
-                    `;
-
+            const statusBadge = user.active
+                ? '<span class="badge badge-success">Activo</span>'
+                : '<span class="badge badge-error">Inactivo</span>';
 
             let actions = `
-                <span class="admin-protected-label">
-                    Administrador principal
-                </span>
+                <a class="action-button" href="/activity-page?username=${encodeURIComponent(user.username)}">Ver bitácora</a>
             `;
 
-
-            const activityLink = `
-                <a
-                    class="action-button"
-                    href="/activity-page?username=${encodeURIComponent(user.username)}"
-                >
-                    Ver bitácora
-                </a>
-            `;
-
-            actions = activityLink + actions;
-
-
-            if (!isAdmin) {
-
-                const activeText =
-                    user.active
-                        ? "Desactivar"
-                        : "Activar";
-
-
-                actions = activityLink + `
-
-                    <button
-                        class="action-button"
-                        data-action="password"
-                        data-username="${escapeHtml(
-                            user.username
-                        )}"
-                    >
-                        Contraseña
-                    </button>
-
-
-                    <button
-                        class="
-                            user-status-button
-                            ${
-                                user.active
-                                    ? "deactivate-button"
-                                    : "activate-button"
-                            }
-                        "
-                        data-action="active"
-                        data-username="${escapeHtml(
-                            user.username
-                        )}"
-                        data-active="${user.active}"
-                    >
-                        ${activeText}
-                    </button>
+            if (!isGoogle && !isSelf && user.role !== "admin") {
+                actions += `
+                    <button class="action-button" data-action="password" data-username="${escapeHtml(user.username)}">Contraseña</button>
                 `;
-
             }
 
+            if (!isSelf) {
+                actions += `
+                    <button
+                        class="user-status-button ${user.active ? "deactivate-button" : "activate-button"}"
+                        data-action="active"
+                        data-username="${escapeHtml(user.username)}"
+                        data-active="${user.active}"
+                    >${user.active ? "Desactivar" : "Activar"}</button>
+                `;
+            } else {
+                actions += '<span class="admin-protected-label">Tu cuenta</span>';
+            }
 
             row.innerHTML = `
-
                 <td>
-                    <strong>
-                        ${escapeHtml(
-                            user.username
-                        )}
-                    </strong>
+                    <div class="user-cell">
+                        <span class="user-avatar" aria-hidden="true">${escapeHtml(userInitials(name))}</span>
+                        <div class="user-names">
+                            <strong>${escapeHtml(name)}</strong>
+                            <small>${escapeHtml(subtitle)}</small>
+                        </div>
+                    </div>
                 </td>
-
-                <td>
-                    ${formatRole(
-                        user.role
-                    )}
-                </td>
-
-                <td>
-                    ${statusBadge}
-                </td>
-
-                <td>
-                    ${formatDate(
-                        user.created_at
-                    )}
-                </td>
-
-                <td>
-                    ${escapeHtml(
-                        user.created_by
-                        ?? "-"
-                    )}
-                </td>
-
-                <td class="user-actions">
-                    ${actions}
-                </td>
+                <td>${access}</td>
+                <td>${role}</td>
+                <td>${statusBadge}</td>
+                <td class="nowrap">${escapeHtml(formatLastAccess(user.last_login_at))}</td>
+                <td class="user-actions">${actions}</td>
             `;
 
-
-            body.appendChild(
-                row
-            );
-
+            body.appendChild(row);
         }
     );
-
 
     bindUserButtons();
 }
 
 
+async function changeUserRole(select) {
+    const username = select.dataset.username;
+    const role = select.value;
+    const previous = select.dataset.current;
+    const label = role === "admin" ? "Administrador" : "Analista";
+    if (!window.confirm(`¿Cambiar el rol de ${username} a ${label}? Sus sesiones abiertas se cerrarán.`)) {
+        select.value = previous;
+        return;
+    }
+    try {
+        const response = await apiFetch(`/users/${encodeURIComponent(username)}/role`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ role }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || "No se pudo cambiar el rol");
+        await loadUsers();
+    } catch (error) {
+        select.value = previous;
+        window.alert(error.message);
+    }
+}
+
+
 function bindUserButtons() {
+
+    document.querySelectorAll(".role-select").forEach(select => {
+        select.addEventListener("change", () => changeUserRole(select));
+    });
 
     document.querySelectorAll(
         '[data-action="active"]'

@@ -227,4 +227,20 @@
         </mongodb:runCommand>
     </changeSet>
 
+    <!-- Solicitudes de reactivación de cuentas desactivadas. -->
+    <changeSet id="013-reactivation-requests-user-created-index" author="juan-carlos">
+        <mongodb:createIndex collectionName="reactivation_requests">
+            <mongodb:keys>{ username: 1, created_at: -1 }</mongodb:keys>
+            <mongodb:options>{ name: "username_1_created_at_-1" }</mongodb:options>
+        </mongodb:createIndex>
+    </changeSet>
+
+    <!-- Una cuenta de Google solo puede vincularse a un usuario. -->
+    <changeSet id="014-users-google-sub-unique-index" author="juan-carlos">
+        <mongodb:createIndex collectionName="users">
+            <mongodb:keys>{ google_sub: 1 }</mongodb:keys>
+            <mongodb:options>{ name: "google_sub_1", unique: true, partialFilterExpression: { google_sub: { $type: "string" } } }</mongodb:options>
+        </mongodb:createIndex>
+    </changeSet>
+
 </databaseChangeLog>

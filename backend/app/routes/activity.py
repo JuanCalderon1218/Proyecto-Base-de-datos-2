@@ -35,6 +35,7 @@ PAGE_NAMES = {
     "/activity-page": "Bitácora",
     "/my-activity-page": "Mi bitácora",
     "/sessions-page": "Mis sesiones",
+    "/reactivation-page": "Solicitudes de reactivación",
 }
 
 

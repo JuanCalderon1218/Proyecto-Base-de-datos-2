@@ -266,6 +266,8 @@
                 if (!user || !user.role) return;
                 localStorage.setItem("user_role", user.role);
                 setAdminVisible(user.role === "admin");
+                currentUserInfo = user;
+                applyUserInfo();
             })
             .catch(() => {});
     }
@@ -352,6 +354,11 @@
             <a class="uitem" role="menuitem" href="/my-activity-page"><i aria-hidden="true">☰</i>Mi bitácora</a>
             <a class="uitem" role="menuitem" href="/alerts-page?reviewed_by=me"><i aria-hidden="true">✓</i>Alertas que revisé<span class="ucount" hidden></span></a>
             <a class="uitem" role="menuitem" href="/sessions-page"><i aria-hidden="true">⏱</i>Mis sesiones</a>
+            <div class="uadmin" hidden>
+                <div class="usep" role="separator"></div>
+                <div class="usect">Administración</div>
+                <a class="uitem" role="menuitem" href="/reactivation-page"><i aria-hidden="true">↺</i>Solicitudes de reactivación<span class="ucount warnc" hidden></span></a>
+            </div>
             <div class="usep" role="separator"></div>
             <button type="button" class="uitem uout" role="menuitem"><i aria-hidden="true">⎋</i>Cerrar sesión</button>`;
         wrap.appendChild(drop);
@@ -361,16 +368,27 @@
 
         // Los scripts de cada página escriben el usuario y el rol: se reflejan aquí.
         const refresh = () => {
-            const name = (nameEl && nameEl.textContent.trim()) || "Usuario";
+            const info = currentUserInfo || {};
+            const name = info.display_name || (nameEl && nameEl.textContent.trim()) || "Usuario";
             const rawRole = roleEl ? roleEl.textContent.trim().toLowerCase() : "";
             const label = ROLE_LABELS[rawRole] || roleEl?.textContent.trim() || "";
             if (roleEl && ROLE_LABELS[rawRole]) roleEl.textContent = label;
             avatar.textContent = initials(name);
             drop.querySelector(".uav-lg").textContent = initials(name);
             drop.querySelector(".uh-name").textContent = name;
-            drop.querySelector(".uh-role").textContent = label ? `${name} · ${label}` : name;
+            const login = info.username || (nameEl && nameEl.textContent.trim()) || name;
+            drop.querySelector(".uh-role").textContent = label ? `${login} · ${label}` : login;
+            drop.querySelector(".uh-method").textContent = info.auth_provider === "google"
+                ? `Cuenta de Google · ${info.email || ""}`
+                : "Cuenta local · contraseña";
+            if (info.display_name && nameEl && nameEl.textContent.trim() !== info.display_name) {
+                nameEl.textContent = info.display_name;
+            }
+            drop.querySelector(".uadmin").hidden = (info.role || localStorage.getItem("user_role")) !== "admin";
         };
+        applyUserInfo = () => { refresh(); loadPendingRequests(drop.querySelector(".warnc")); };
         refresh();
+        applyUserInfo();
         [nameEl, roleEl].forEach((el) => {
             if (el) new MutationObserver(refresh).observe(el, { childList: true, characterData: true, subtree: true });
         });
@@ -387,6 +405,33 @@
         });
         document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) open(false); });
         document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drop.hidden) { open(false); box.focus(); } });
+    }
+
+    let currentUserInfo = null;
+    let applyUserInfo = () => {};
+    let pendingLoaded = false;
+
+    function loadPendingRequests(el) {
+        const token = localStorage.getItem("access_token");
+        const isAdmin = ((currentUserInfo && currentUserInfo.role) || localStorage.getItem("user_role")) === "admin";
+        if (!token || !el || !isAdmin || pendingLoaded) return;
+        pendingLoaded = true;
+        fetch("/users/reactivation-requests/summary", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (!data || !data.pending) return;
+                el.textContent = String(data.pending);
+                el.hidden = false;
+                // Aviso también en el chip del perfil.
+                const chip = document.querySelector(".user-box.uchip");
+                if (chip && !chip.querySelector(".udot")) {
+                    const dot = document.createElement("span");
+                    dot.className = "udot";
+                    dot.title = `${data.pending} solicitud(es) de reactivación pendiente(s)`;
+                    chip.appendChild(dot);
+                }
+            })
+            .catch(() => {});
     }
 
     let reviewCountLoaded = false;

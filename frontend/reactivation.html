@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solicitudes de reactivación | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Solicitudes de reactivación</h1>
+                <p>Usuarios desactivados que piden volver a entrar</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="cards-grid">
+            <article class="metric-card"><span>Solicitudes pendientes</span><strong id="sumPending">—</strong></article>
+            <article class="metric-card"><span>Reactivadas (30 días)</span><strong id="sumApproved">—</strong></article>
+            <article class="metric-card"><span>Rechazadas (30 días)</span><strong id="sumRejected">—</strong></article>
+        </section>
+        <section class="filters-card">
+            <div class="filter-group">
+                <label for="fStatus">Estado</label>
+                <select id="fStatus">
+                    <option value="pending">Pendientes</option>
+                    <option value="">Todas</option>
+                    <option value="approved">Reactivadas</option>
+                    <option value="rejected">Rechazadas</option>
+                </select>
+            </div>
+        </section>
+        <section class="table-card">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Usuario</th><th>Solicitada</th><th>Mensaje</th><th>IP</th><th>Estado</th><th>Acciones</th></tr>
+                    </thead>
+                    <tbody id="requestsBody">
+                        <tr><td colspan="6" class="empty-table">Cargando solicitudes…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <p class="page-note" id="requestsMsg" role="status"></p>
+        <p class="page-note">Cada usuario puede pedir reactivación una vez cada 24 horas. Al reactivar o rechazar queda registrado en la bitácora; no se envían correos.</p>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/reactivation.js"></script>
+</body>
+</html>

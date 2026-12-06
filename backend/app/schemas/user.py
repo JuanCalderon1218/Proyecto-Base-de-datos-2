@@ -7,6 +7,9 @@ class UserPublic(BaseModel):
     username: str
     role: Literal["admin", "analyst"]
     active: bool
+    email: str | None = None
+    display_name: str | None = None
+    auth_provider: Literal["password", "google"] = "password"
 
 
 class UserCreate(BaseModel):
@@ -33,3 +36,11 @@ class UserPasswordReset(BaseModel):
         min_length=8,
         max_length=128,
     )
+
+class UserRoleUpdate(BaseModel):
+    role: Literal["admin", "analyst"]
+
+
+class ReactivationRequestCreate(BaseModel):
+    ticket: str = Field(min_length=20, max_length=2000)
+    message: str = Field(default="", max_length=500)

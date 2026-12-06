@@ -82,6 +82,17 @@ async function apiFetch(
         );
     }
 
+    // Cuenta desactivada mientras estaba en uso.
+    if (response.status === 403) {
+        const data = await response.clone().json().catch(() => null);
+        if (data && data.detail && data.detail.code === "account_disabled") {
+            const user = data.detail.username ? "&user=" + encodeURIComponent(data.detail.username) : "";
+            removeToken();
+            window.location.href = "/?account_disabled=1" + user;
+            throw new Error("Cuenta desactivada");
+        }
+    }
+
     return response;
 }
 

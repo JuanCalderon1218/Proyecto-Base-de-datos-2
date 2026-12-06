@@ -11,13 +11,31 @@ COLLECTIONS = {
     "users": [
         ("_id", "ObjectId", "Identificador interno de MongoDB"),
         ("username", "string", "Nombre de usuario único"),
-        ("password_hash", "string", "Hash seguro de la contraseña"),
+        ("password_hash", "string/opcional", "Hash seguro de la contraseña (no existe en cuentas de Google)"),
         ("role", "string", "Rol: admin o analyst"),
         ("active", "boolean", "Indica si el usuario está habilitado"),
         ("created_at", "datetime", "Fecha de creación"),
-        ("created_by", "string", "Usuario administrador que creó el registro"),
+        ("created_by", "string", "Administrador que creó el registro, o «google» si se registró con Google"),
         ("updated_at", "datetime", "Última actualización"),
         ("updated_by", "string", "Usuario que realizó la actualización"),
+        ("auth_provider", "string/opcional", "Forma de ingreso: password o google"),
+        ("email", "string/opcional", "Correo verificado por Google"),
+        ("google_sub", "string/opcional", "Identificador de la cuenta de Google (índice único)"),
+        ("display_name", "string/opcional", "Nombre que muestra Google"),
+        ("last_login_at", "datetime/opcional", "Último inicio de sesión"),
+    ],
+    "reactivation_requests": [
+        ("_id", "ObjectId", "Identificador interno de MongoDB"),
+        ("request_id", "string", "Identificador funcional REQ-XXXXXXXX"),
+        ("username", "string", "Cuenta desactivada que pide volver a entrar"),
+        ("email", "string/null", "Correo de la cuenta, si es de Google"),
+        ("message", "string", "Mensaje opcional para el administrador (máximo 500 caracteres)"),
+        ("ip", "string/null", "IP desde la que se envió"),
+        ("status", "string", "pending, approved o rejected"),
+        ("disabled_by", "string/null", "Administrador que desactivó la cuenta"),
+        ("resolved_by", "string/opcional", "Administrador que la atendió"),
+        ("created_at", "datetime", "Fecha de la solicitud en UTC"),
+        ("resolved_at", "datetime/opcional", "Fecha en que se atendió"),
     ],
     "events": [
         ("_id", "ObjectId", "Identificador interno de MongoDB"),
@@ -66,11 +84,11 @@ COLLECTIONS = {
         ("expires_at", "datetime", "Vencimiento de la sesión en UTC"),
         ("ended_at", "datetime/null", "Cierre de la sesión, si el usuario la cerró"),
         ("status", "string", "active o closed"),
-        ("method", "string", "Forma de ingreso: password"),
+        ("method", "string", "Forma de ingreso: password o google"),
         ("source", "string", "Origen: web o vscode"),
         ("ip", "string/null", "IP desde la que se inició la sesión"),
         ("device", "string", "Navegador y sistema, o VS Code"),
-        ("closed_reason", "string/opcional", "logout, closed_by_user o account_disabled"),
+        ("closed_reason", "string/opcional", "logout, closed_by_user, account_disabled o role_changed"),
     ],
     "activity_log": [
         ("_id", "ObjectId", "Identificador interno de MongoDB"),
@@ -286,6 +304,7 @@ Las relaciones son **lógicas**, basadas en los campos `username`, `event_id`, `
 erDiagram
     USERS ||--o{{ SESSIONS : "inicia"
     USERS ||--o{{ ACTIVITY_LOG : "registra"
+    USERS ||--o{{ REACTIVATION_REQUESTS : "solicita"
     USERS ||--o{{ ALERTS : "revisa (reviewed_by)"
     EVENTS ||--o| ALERTS : "puede originar"
     ALERTS ||--o{{ INTEGRATION_HISTORY : "notifica"
@@ -294,6 +313,8 @@ erDiagram
         ObjectId _id
         string username
         string password_hash
+        string auth_provider
+        string email
         string role
         boolean active
         datetime created_at
@@ -308,6 +329,15 @@ erDiagram
         datetime expires_at
         datetime ended_at
         string status
+    }}
+
+    REACTIVATION_REQUESTS {{
+        ObjectId _id
+        string request_id
+        string username
+        string status
+        string resolved_by
+        datetime created_at
     }}
 
     ACTIVITY_LOG {{

@@ -1,6 +1,5 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Annotated
-from uuid import uuid4
 
 import jwt
 
@@ -16,9 +15,11 @@ from fastapi.security import (
 )
 
 from backend.app.auth.login_limiter import login_limiter
+from backend.app.auth.sessions import open_session
 from backend.app.auth.security import (
+    account_disabled_exception,
     authenticate_user,
-    create_access_token,
+    create_reactivation_ticket,
     get_current_user,
     oauth2_scheme,
 )
@@ -26,12 +27,9 @@ from backend.app.config.settings import settings
 from backend.app.database.connection import database
 from backend.app.observability import logger
 from backend.app.services.audit import (
-    SOURCE_VSCODE,
     client_ip,
-    describe_device,
     format_duration,
     log_activity,
-    request_source,
 )
 from backend.app.schemas.auth import Token
 from backend.app.schemas.user import UserPublic
@@ -56,7 +54,6 @@ async def login(
 ):
 
     ip = client_ip(request)
-    source = request_source(request)
     limiter_key = login_limiter.key(form_data.username, ip)
     wait_seconds = login_limiter.retry_after(limiter_key)
 
@@ -111,60 +108,21 @@ async def login(
 
     login_limiter.register_success(limiter_key)
 
-    session_id = (
-        f"SES-{uuid4().hex[:8].upper()}"
-    )
+    if not user.get("active", False):
+        await log_activity(
+            request,
+            user["username"],
+            "failure",
+            "Intento de ingreso de una cuenta desactivada",
+            "Inicio de sesión con contraseña",
+            role=user.get("role"),
+        )
+        raise account_disabled_exception(
+            user["username"],
+            create_reactivation_ticket(user["username"]),
+        )
 
-    started_at = datetime.now(timezone.utc)
-    expires_at = started_at + timedelta(
-        minutes=settings.access_token_expire_minutes
-    )
-
-    await database["sessions"].insert_one(
-        {
-            "session_id": session_id,
-            "username": user["username"],
-            "role": user["role"],
-            "started_at": started_at,
-            "expires_at": expires_at,
-            "ended_at": None,
-            "status": "active",
-            "method": "password",
-            "source": source,
-            "ip": ip,
-            "device": describe_device(request.headers.get("user-agent"), source),
-        }
-    )
-
-    await database["users"].update_one(
-        {"username": user["username"]},
-        {"$set": {"last_login_at": started_at}},
-    )
-
-    from_vscode = source == SOURCE_VSCODE
-    await log_activity(
-        request,
-        user["username"],
-        "extension" if from_vscode else "session",
-        "Inició sesión desde VS Code" if from_vscode else "Inició sesión",
-        "Contraseña · " + describe_device(request.headers.get("user-agent"), source),
-        role=user.get("role"),
-        source=source,
-        extra={"method": "password", "session_id": session_id},
-    )
-
-    access_token = create_access_token(
-        {
-            "sub": user["username"],
-            "sid": session_id,
-        }
-    )
-
-    logger.info(
-        "login_success username=%s session_id=%s",
-        user["username"],
-        session_id,
-    )
+    access_token = await open_session(request, user, "password")
 
     return {
         "access_token": access_token,
@@ -367,4 +325,10 @@ async def get_me(
             current_user["role"],
         "active":
             current_user["active"],
+        "email":
+            current_user.get("email"),
+        "display_name":
+            current_user.get("display_name"),
+        "auth_provider":
+            current_user.get("auth_provider", "password"),
     }

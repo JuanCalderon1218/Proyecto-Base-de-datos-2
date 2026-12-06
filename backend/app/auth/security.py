@@ -49,16 +49,18 @@ async def authenticate_user(
     username: str,
     password: str,
 ):
+    """Devuelve el usuario si la contraseña es correcta, aunque esté desactivado.
+
+    La ruta de inicio de sesión decide qué hacer con una cuenta desactivada; así el
+    aviso de «cuenta desactivada» solo se muestra a quien conoce la contraseña.
+    """
     user = await database["users"].find_one(
         {
             "username": username
         }
     )
 
-    if user is None:
-        return None
-
-    if not user.get("active", False):
+    if user is None or not user.get("password_hash"):
         return None
 
     if not verify_password(
@@ -68,6 +70,48 @@ async def authenticate_user(
         return None
 
     return user
+
+
+ACCOUNT_DISABLED_CODE = "account_disabled"
+
+
+def account_disabled_exception(username: str | None = None, ticket: str | None = None) -> HTTPException:
+    """Error 403 que el frontend y la extensión reconocen como «cuenta desactivada»."""
+    detail = {
+        "code": ACCOUNT_DISABLED_CODE,
+        "message": (
+            "Tu cuenta fue desactivada por un administrador. "
+            "Puedes solicitar que la reactiven."
+        ),
+    }
+    if username:
+        detail["username"] = username
+    if ticket:
+        detail["ticket"] = ticket
+    return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+REACTIVATION_TICKET_MINUTES = 15
+
+
+def create_reactivation_ticket(username: str) -> str:
+    """Permiso corto para pedir la reactivación; solo se entrega a quien probó su identidad."""
+    expire = datetime.now(timezone.utc) + timedelta(minutes=REACTIVATION_TICKET_MINUTES)
+    return jwt.encode(
+        {"sub": username, "purpose": "reactivation", "exp": expire},
+        settings.secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+
+def read_reactivation_ticket(ticket: str) -> str | None:
+    try:
+        payload = jwt.decode(ticket, settings.secret_key, algorithms=[settings.jwt_algorithm])
+    except InvalidTokenError:
+        return None
+    if payload.get("purpose") != "reactivation":
+        return None
+    return payload.get("sub")
 
 
 # ---------------------------------
@@ -131,17 +175,23 @@ async def get_current_user(
     except InvalidTokenError:
         raise credentials_exception
 
+    # Los tokens de reactivación no sirven para usar la API.
+    if payload.get("purpose"):
+        raise credentials_exception
+
     user = await database[
         "users"
     ].find_one(
         {
             "username": username,
-            "active": True,
         }
     )
 
     if user is None:
         raise credentials_exception
+
+    if not user.get("active", False):
+        raise account_disabled_exception(username)
 
     session = await database["sessions"].find_one(
         {

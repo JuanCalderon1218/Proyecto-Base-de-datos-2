@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     github_repo: str = "JuanCalderon1218/Proyecto-Base-de-datos-2"
     discord_webhook_url: str | None = None
 
+    # Inicio de sesión con Google (OAuth 2.0). Sin estos valores el botón no aparece.
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    public_base_url: str = "https://detector-anomalias-nosql.onrender.com"
+
     # Monitoreo en vivo de la base del cliente (opcional).
     # Si SOURCE_MONGO_URI esta vacio, el agente no se inicia.
     source_mongo_uri: str | None = None

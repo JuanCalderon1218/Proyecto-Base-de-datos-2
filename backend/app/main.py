@@ -36,6 +36,8 @@ from backend.app.database.connection import (
 from backend.app.routes.events import router as events_router
 from backend.app.routes.alerts import router as alerts_router
 from backend.app.routes.activity import router as activity_router
+from backend.app.routes.google_auth import router as google_auth_router
+from backend.app.routes.reactivation import router as reactivation_router
 from backend.app.services.audit import ensure_activity_indexes
 from backend.app.routes.integrations import (
     router as integrations_router,
@@ -92,6 +94,17 @@ async def lifespan(app: FastAPI):
 
     # Bitácora: índice TTL de 90 días e índice por usuario.
     await ensure_activity_indexes()
+
+    await database["reactivation_requests"].create_index(
+        [("username", ASCENDING), ("created_at", DESCENDING)],
+        name="username_1_created_at_-1",
+    )
+    await database["users"].create_index(
+        "google_sub",
+        name="google_sub_1",
+        unique=True,
+        partialFilterExpression={"google_sub": {"$type": "string"}},
+    )
 
     # Métricas de uso persistentes (sobreviven a los reinicios de Render).
     usage_persistence = UsagePersistence(database["usage_metrics"], metrics)
@@ -202,6 +215,8 @@ app.include_router(events_router)
 app.include_router(alerts_router)
 app.include_router(integrations_router)
 app.include_router(activity_router)
+app.include_router(google_auth_router)
+app.include_router(reactivation_router)
 
 
 @app.get(
@@ -355,6 +370,21 @@ async def activity_page():
 @app.get("/my-activity-page", include_in_schema=False)
 async def my_activity_page():
     return FileResponse(FRONTEND_DIR / "my-activity.html")
+
+
+@app.get("/reactivation-page", include_in_schema=False)
+async def reactivation_page():
+    return FileResponse(FRONTEND_DIR / "reactivation.html")
+
+
+@app.get("/privacidad", include_in_schema=False)
+async def privacy_page():
+    return FileResponse(FRONTEND_DIR / "privacidad.html")
+
+
+@app.get("/terminos", include_in_schema=False)
+async def terms_page():
+    return FileResponse(FRONTEND_DIR / "terminos.html")
 
 
 @app.get("/detection/rules")

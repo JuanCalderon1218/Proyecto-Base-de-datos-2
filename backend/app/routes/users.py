@@ -23,6 +23,7 @@ from backend.app.schemas.user import (
     UserActiveUpdate,
     UserCreate,
     UserPasswordReset,
+    UserRoleUpdate,
 )
 
 
@@ -52,6 +53,7 @@ async def get_users(
             {
                 "_id": 0,
                 "password_hash": 0,
+                "google_sub": 0,
             },
         )
         .sort(
@@ -211,21 +213,22 @@ async def update_user_active(
         )
 
 
-    # El administrador principal
-    # no puede desactivarse.
+    # Nadie puede desactivarse a sí mismo y siempre debe quedar
+    # al menos un administrador activo.
 
-    if (
-        user.get("role") == "admin"
-        and update.active is False
-    ):
+    if update.active is False:
 
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                "El administrador principal "
-                "no puede ser desactivado"
-            ),
-        )
+        if username == current_user["username"]:
+            raise HTTPException(
+                status_code=400,
+                detail="No puedes desactivar tu propia cuenta",
+            )
+
+        if user.get("role") == "admin" and await active_admin_count() <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Debe quedar al menos un administrador activo",
+            )
 
 
     await database[
@@ -288,6 +291,72 @@ async def update_user_active(
     }
 
 
+async def active_admin_count() -> int:
+    return await database["users"].count_documents({"role": "admin", "active": True})
+
+
+# ==========================================
+# CAMBIAR ROL
+# ==========================================
+
+ROLE_LABELS = {"admin": "administrador", "analyst": "analista"}
+
+
+@router.patch(
+    "/{username}/role"
+)
+async def update_user_role(
+    username: str,
+    update: UserRoleUpdate,
+    request: Request,
+    current_user=Depends(
+        require_roles("admin")
+    ),
+):
+    user = await database["users"].find_one({"username": username})
+
+    if user is None:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    if username == current_user["username"]:
+        raise HTTPException(status_code=400, detail="No puedes cambiar tu propio rol")
+
+    previous = user.get("role", "analyst")
+    if previous == update.role:
+        return {"username": username, "role": update.role}
+
+    if previous == "admin" and user.get("active") and await active_admin_count() <= 1:
+        raise HTTPException(status_code=400, detail="Debe quedar al menos un administrador activo")
+
+    await database["users"].update_one(
+        {"username": username},
+        {
+            "$set": {
+                "role": update.role,
+                "updated_at": datetime.now(timezone.utc),
+                "updated_by": current_user["username"],
+            }
+        },
+    )
+
+    # El rol viaja en cada sesión: se cierran las abiertas para que tome efecto.
+    await database["sessions"].update_many(
+        {"username": username, "status": "active"},
+        {"$set": {"status": "closed", "ended_at": datetime.now(timezone.utc), "closed_reason": "role_changed"}},
+    )
+
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Cambió rol de usuario",
+        f"{username}: {ROLE_LABELS.get(previous, previous)} → {ROLE_LABELS[update.role]}",
+        role=current_user.get("role"),
+    )
+
+    return {"username": username, "role": update.role}
+
+
 # ==========================================
 # RESTABLECER CONTRASEÑA
 # ==========================================
@@ -326,6 +395,12 @@ async def reset_user_password(
 
     # Para este MVP el admin no cambia
     # su propia contraseña desde aquí.
+
+    if user.get("auth_provider") == "google":
+        raise HTTPException(
+            status_code=400,
+            detail="Esta cuenta entra con Google y no usa contraseña",
+        )
 
     if user.get("role") == "admin":
 

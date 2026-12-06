@@ -33,6 +33,18 @@
                 Plataforma de monitoreo de operaciones NoSQL
             </p>
 
+            <div id="disabledBox" class="disabled-box" hidden role="alert">
+                <b>Tu cuenta fue desactivada</b>
+                <span id="disabledText">Un administrador desactivó tu acceso. Si crees que es un error, pide que la reactiven.</span>
+                <div id="reactivationForm" hidden>
+                    <label for="reactivationMessage">Mensaje para el administrador (opcional)</label>
+                    <textarea id="reactivationMessage" maxlength="500" placeholder="Por ejemplo: soy parte del equipo de pruebas y necesito revisar las alertas."></textarea>
+                    <button type="button" id="reactivationButton" class="reactivation-button">Solicitar reactivación</button>
+                    <small>Puedes enviar una solicitud cada 24 horas.</small>
+                </div>
+                <p id="reactivationResult" class="reactivation-result" hidden></p>
+            </div>
+
             <form id="loginForm">
 
                 <div class="form-group">
@@ -78,6 +90,17 @@
                 </button>
 
             </form>
+
+            <div id="googleBlock" hidden>
+                <div class="login-or"><span>o</span></div>
+                <a id="googleButton" class="google-button" href="/auth/google/login">
+                    <span class="google-g" aria-hidden="true">G</span>
+                    Continuar con Google
+                </a>
+                <p class="login-register">¿No tienes cuenta? Entra con Google y se crea al instante como <b>Analista</b>.</p>
+            </div>
+
+            <p class="login-legal"><a href="/privacidad">Privacidad</a> · <a href="/terminos">Condiciones</a></p>
 
         </section>
 
