@@ -8,20 +8,23 @@ from fastapi import (
     status,
 )
 
+from backend.app.auth.login_limiter import login_limiter
 from backend.app.auth.security import (
     hash_password,
     require_roles,
+    verify_password,
 )
 
 from backend.app.database.connection import (
     database,
 )
 
-from backend.app.services.audit import log_activity
+from backend.app.services.audit import client_ip, log_activity
 
 from backend.app.schemas.user import (
     UserActiveUpdate,
     UserCreate,
+    UserDeleteConfirm,
     UserPasswordReset,
     UserRoleUpdate,
 )
@@ -462,9 +465,13 @@ async def reset_user_password(
 async def delete_user(
     username: str,
     request: Request,
+    confirm: UserDeleteConfirm,
     current_user=Depends(require_roles("admin")),
 ):
     """Elimina una cuenta local que ya fue desactivada.
+
+    Se confirma con la contraseña del administrador que elimina. Los administradores
+    que entran con Google no tienen contraseña en el sistema, así que no pueden eliminar.
 
     Las cuentas de Google no se eliminan: basta con desactivarlas, porque si se
     borran se volverían a crear la próxima vez que la persona entre con Google.
@@ -489,6 +496,36 @@ async def delete_user(
             status_code=409,
             detail="Primero desactiva la cuenta y luego podrás eliminarla",
         )
+
+    admin_hash = current_user.get("password_hash")
+    if not admin_hash:
+        raise HTTPException(
+            status_code=403,
+            detail="Para eliminar usuarios entra con una cuenta de administrador con contraseña",
+        )
+
+    limiter_key = "delete:" + login_limiter.key(current_user["username"], client_ip(request))
+    wait_seconds = login_limiter.retry_after(limiter_key)
+    if wait_seconds:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Demasiados intentos. Espera {max(1, wait_seconds // 60)} minuto(s).",
+            headers={"Retry-After": str(wait_seconds)},
+        )
+
+    if not verify_password(confirm.admin_password, admin_hash):
+        login_limiter.register_failure(limiter_key)
+        await log_activity(
+            request,
+            current_user["username"],
+            "failure",
+            "Contraseña incorrecta al eliminar usuario",
+            username,
+            role=current_user.get("role"),
+        )
+        raise HTTPException(status_code=400, detail="Contraseña de administrador incorrecta")
+
+    login_limiter.register_success(limiter_key)
 
     await database["users"].delete_one({"username": username})
     now = datetime.now(timezone.utc)

@@ -44,3 +44,8 @@ class UserRoleUpdate(BaseModel):
 class ReactivationRequestCreate(BaseModel):
     ticket: str = Field(min_length=20, max_length=2000)
     message: str = Field(default="", max_length=500)
+
+
+class UserDeleteConfirm(BaseModel):
+    # Contraseña del administrador que elimina: confirma que es él quien lo hace.
+    admin_password: str = Field(min_length=1, max_length=128)

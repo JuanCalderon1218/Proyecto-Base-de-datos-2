@@ -14,7 +14,10 @@ from backend.app.auth import sessions as sessions_module  # noqa: E402
 from backend.app.config.settings import settings  # noqa: E402
 from backend.app.routes import alerts as alerts_module  # noqa: E402
 from backend.app.routes import google_auth, users as users_module  # noqa: E402
+from backend.app.auth.login_limiter import login_limiter  # noqa: E402
+from backend.app.auth.security import hash_password  # noqa: E402
 from backend.app.schemas.alert import AlertStatusUpdate  # noqa: E402
+from backend.app.schemas.user import UserDeleteConfirm  # noqa: E402
 from tests.test_google_y_reactivacion import FakeCollection, FakeDatabase, FakeRequest, no_log  # noqa: E402
 
 
@@ -110,14 +113,19 @@ class AlertStatusTests(unittest.TestCase):
 
 
 class DeleteUserTests(unittest.TestCase):
+    ADMIN = {"username": "admin", "role": "admin", "active": True, "auth_provider": "password"}
+
     def setUp(self):
+        self.admin = dict(self.ADMIN, password_hash=hash_password("ClaveAdmin123"))
         self.db = Database()
         self.db["users"].docs.extend([
-            {"username": "admin", "role": "admin", "active": True, "auth_provider": "password"},
+            self.admin,
             {"username": "local1", "role": "analyst", "active": False, "auth_provider": "password"},
             {"username": "activo1", "role": "analyst", "active": True},
             {"username": "maria.lopez", "role": "analyst", "active": False, "auth_provider": "google"},
         ])
+        login_limiter._failures.clear()
+        login_limiter._blocked_until.clear()
         self.patches = [
             mock.patch.object(users_module, "database", self.db),
             mock.patch.object(users_module, "log_activity", no_log),
@@ -129,12 +137,14 @@ class DeleteUserTests(unittest.TestCase):
         for p in reversed(self.patches):
             p.stop()
 
-    def delete(self, username):
-        return run(users_module.delete_user(username, FakeRequest(), {"username": "admin", "role": "admin"}))
+    def delete(self, username, password="ClaveAdmin123", admin=None):
+        return run(users_module.delete_user(
+            username, FakeRequest(), UserDeleteConfirm(admin_password=password), admin or self.admin
+        ))
 
-    def status_for(self, username):
+    def status_for(self, username, **kwargs):
         with self.assertRaises(Exception) as ctx:
-            self.delete(username)
+            self.delete(username, **kwargs)
         return ctx.exception.status_code
 
     def test_only_disabled_local_accounts_can_be_deleted(self):
@@ -144,6 +154,17 @@ class DeleteUserTests(unittest.TestCase):
         self.assertEqual(self.status_for("nadie"), 404)
         self.delete("local1")
         self.assertEqual([u["username"] for u in self.db["users"].docs], ["admin", "activo1", "maria.lopez"])
+
+    def test_admin_password_is_required(self):
+        self.assertEqual(self.status_for("local1", password="incorrecta"), 400)
+        self.assertEqual(len(self.db["users"].docs), 4)
+        google_admin = {"username": "juan", "role": "admin", "active": True, "auth_provider": "google"}
+        self.assertEqual(self.status_for("local1", admin=google_admin), 403)
+
+    def test_repeated_wrong_passwords_are_blocked(self):
+        for _ in range(5):
+            self.assertEqual(self.status_for("local1", password="incorrecta"), 400)
+        self.assertEqual(self.status_for("local1"), 429)
 
 
 class GoogleFromVSCodeTests(unittest.TestCase):

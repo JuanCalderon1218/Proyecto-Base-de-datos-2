@@ -162,6 +162,9 @@ function renderUsers(
         );
 
     body.innerHTML = "";
+    // Eliminar se confirma con la contraseña del administrador; las cuentas de Google no tienen.
+    const me = users.find(user => user.username === CURRENT_ADMIN);
+    const canDelete = Boolean(me) && me.auth_provider !== "google";
 
     users.forEach(
         user => {
@@ -214,7 +217,7 @@ function renderUsers(
 
             // Solo las cuentas locales desactivadas se pueden eliminar;
             // las de Google se quedan desactivadas.
-            if (!isSelf && !isGoogle && !user.active) {
+            if (canDelete && !isSelf && !isGoogle && !user.active) {
                 actions += `
                     <button class="action-button delete-user-button" data-action="delete" data-username="${escapeHtml(user.username)}">Eliminar</button>
                 `;
@@ -822,7 +825,7 @@ function closeDeleteModal() {
 }
 
 document.getElementById("deleteConfirm").addEventListener("input", event => {
-    document.getElementById("deleteSubmit").disabled = event.target.value.trim() !== selectedDeleteUser;
+    document.getElementById("deleteSubmit").disabled = event.target.value.length === 0;
 });
 
 document.getElementById("closeDeleteModal").addEventListener("click", closeDeleteModal);
@@ -837,13 +840,18 @@ document.getElementById("deleteForm").addEventListener("submit", async event => 
     const submit = document.getElementById("deleteSubmit");
     submit.disabled = true;
     try {
-        const response = await apiFetch(`/users/${encodeURIComponent(selectedDeleteUser)}`, { method: "DELETE" });
+        const response = await apiFetch(`/users/${encodeURIComponent(selectedDeleteUser)}`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ admin_password: document.getElementById("deleteConfirm").value }),
+        });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || "No se pudo eliminar el usuario");
         closeDeleteModal();
         await loadUsers();
     } catch (error) {
         document.getElementById("deleteError").textContent = error.message;
-        submit.disabled = false;
+        document.getElementById("deleteConfirm").value = "";
+        document.getElementById("deleteConfirm").focus();
     }
 });
