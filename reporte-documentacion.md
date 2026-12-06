@@ -2,7 +2,7 @@
 
 - Generación: determinista (consultar el historial de commits)
 - Estado: COMPLETADO
-- Clases detectadas: 9
+- Clases detectadas: 10
 - Colecciones documentadas: 9
 - Diagramas generados: entidad lógica, clases, componentes y despliegue
 - Archivo actualizado: README.md

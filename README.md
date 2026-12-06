@@ -410,6 +410,9 @@ classDiagram
         +ticket
         +message
     }
+    class UserDeleteConfirm {
+        +admin_password
+    }
 ```
 
 ## Diagrama de componentes
