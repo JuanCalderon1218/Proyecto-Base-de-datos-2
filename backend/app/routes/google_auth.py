@@ -5,6 +5,10 @@
 3. El servidor cambia el código por un id_token, Google lo valida y se lee el correo.
 4. Si la persona no tiene cuenta, se crea como analista. No se envían correos.
 5. Se abre la sesión y el JWT viaja al navegador en el fragmento (#) de la URL.
+
+Desde VS Code: la extensión abre /auth/google/login?client=vscode&nonce=…&scheme=vscode.
+Al terminar, /vscode-auth devuelve el token a VS Code con un enlace vscode://, junto con el
+mismo nonce, para que la extensión solo acepte el inicio que ella misma pidió.
 """
 
 import re
@@ -22,7 +26,7 @@ from backend.app.auth.sessions import open_session
 from backend.app.config.settings import settings
 from backend.app.database.connection import database
 from backend.app.observability import logger
-from backend.app.services.audit import log_activity
+from backend.app.services.audit import SOURCE_VSCODE, log_activity
 
 
 router = APIRouter(prefix="/auth/google", tags=["Authentication"])
@@ -32,6 +36,10 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
 STATE_COOKIE = "g_oauth_state"
+CLIENT_COOKIE = "g_oauth_client"
+# Editores basados en VS Code que pueden recibir el inicio de sesión de la extensión.
+EDITOR_SCHEMES = {"vscode", "vscode-insiders", "vscodium", "cursor", "windsurf"}
+NONCE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 
 def google_enabled() -> bool:
@@ -62,10 +70,32 @@ async def unique_username(email: str) -> str:
     return candidate
 
 
-def login_error(code: str) -> RedirectResponse:
-    response = RedirectResponse(f"/?google_error={code}", status_code=303)
+def editor_client(request: Request) -> tuple[str, str] | None:
+    """Devuelve (scheme, nonce) si el inicio de sesión lo pidió la extensión de VS Code."""
+    raw = request.cookies.get(CLIENT_COOKIE) or ""
+    scheme, _, nonce = raw.partition(":")
+    if scheme in EDITOR_SCHEMES and NONCE_PATTERN.match(nonce):
+        return scheme, nonce
+    return None
+
+
+def finish(target: str) -> RedirectResponse:
+    response = RedirectResponse(target, status_code=303)
     response.delete_cookie(STATE_COOKIE, path="/auth/google")
+    response.delete_cookie(CLIENT_COOKIE, path="/auth/google")
     return response
+
+
+def editor_target(editor: tuple[str, str], **values: str) -> str:
+    scheme, nonce = editor
+    return "/vscode-auth#" + urlencode({"scheme": scheme, "nonce": nonce, **values})
+
+
+def login_error(code: str, request: Request | None = None) -> RedirectResponse:
+    editor = editor_client(request) if request is not None else None
+    if editor:
+        return finish(editor_target(editor, error=code))
+    return finish(f"/?google_error={code}")
 
 
 @router.get("/config")
@@ -75,9 +105,19 @@ async def google_config():
 
 
 @router.get("/login")
-async def google_login():
+async def google_login(
+    client: str | None = None,
+    nonce: str | None = None,
+    scheme: str | None = None,
+):
     if not google_enabled():
         raise HTTPException(status_code=404, detail="El inicio con Google no está configurado")
+    editor = None
+    if client == "vscode":
+        scheme = (scheme or "vscode").lower()
+        if scheme not in EDITOR_SCHEMES or not NONCE_PATTERN.match(nonce or ""):
+            raise HTTPException(status_code=400, detail="Solicitud de VS Code no válida")
+        editor = f"{scheme}:{nonce}"
     state = secrets.token_urlsafe(32)
     params = {
         "client_id": settings.google_client_id,
@@ -98,6 +138,18 @@ async def google_login():
         samesite="lax",
         path="/auth/google",
     )
+    if editor:
+        response.set_cookie(
+            CLIENT_COOKIE,
+            editor,
+            max_age=600,
+            httponly=True,
+            secure=settings.public_base_url.startswith("https"),
+            samesite="lax",
+            path="/auth/google",
+        )
+    else:
+        response.delete_cookie(CLIENT_COOKIE, path="/auth/google")
     return response
 
 
@@ -144,22 +196,22 @@ async def google_callback(
     error: str | None = None,
 ):
     if not google_enabled():
-        return login_error("disabled")
+        return login_error("disabled", request)
     if error:
         # La persona canceló o Google rechazó la solicitud.
-        return login_error("cancelled")
+        return login_error("cancelled", request)
 
     expected = request.cookies.get(STATE_COOKIE)
     if not code or not state or not expected or not secrets.compare_digest(state, expected):
         await log_activity(request, None, "failure", "Inicio con Google rechazado", "Estado de seguridad inválido")
-        return login_error("state")
+        return login_error("state", request)
 
     try:
         info = await verify_google_identity(code)
     except (ValueError, httpx.HTTPError) as exc:
         logger.warning("google_login_failed reason=%s", exc if isinstance(exc, ValueError) else type(exc).__name__)
         await log_activity(request, None, "failure", "Inicio con Google fallido", "Google no confirmó la identidad")
-        return login_error("verify")
+        return login_error("verify", request)
 
     email = info["email"].strip().lower()
     google_sub = str(info.get("sub", ""))
@@ -199,22 +251,24 @@ async def google_callback(
         )
         user["email"] = email
 
-    response_target: str
+    editor = editor_client(request)
     if not user.get("active", False):
         await log_activity(
             request,
             user["username"],
             "failure",
             "Intento de ingreso de una cuenta desactivada",
-            f"Inicio con Google · {email}",
+            f"Inicio con Google{' desde VS Code' if editor else ''} · {email}",
             role=user.get("role"),
         )
+        if editor:
+            return finish(editor_target(editor, error="account_disabled", user=user["username"]))
         ticket = create_reactivation_ticket(user["username"])
-        response_target = f"/?account_disabled=1#ticket={quote(ticket)}&email={quote(email)}"
-    else:
-        token = await open_session(request, user, "google")
-        response_target = f"/#google_token={quote(token)}"
+        return finish(f"/?account_disabled=1#ticket={quote(ticket)}&email={quote(email)}")
 
-    response = RedirectResponse(response_target, status_code=303)
-    response.delete_cookie(STATE_COOKIE, path="/auth/google")
-    return response
+    if editor:
+        token = await open_session(request, user, "google", source=SOURCE_VSCODE)
+        return finish(editor_target(editor, token=token, user=user["username"]))
+
+    token = await open_session(request, user, "google")
+    return finish(f"/#google_token={quote(token)}")

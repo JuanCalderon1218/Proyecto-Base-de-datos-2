@@ -342,7 +342,8 @@ function renderAlerts(alerts) {
 
                 <td>
                     ${createStatusBadge(
-                        alert.status
+                        alert.status,
+                        alert.status_source
                     )}
                 </td>
 
@@ -476,7 +477,8 @@ async function openAlertDetail(
             "modalStatus"
         ).innerHTML =
             createStatusBadge(
-                alertData.status
+                alertData.status,
+                alertData.status_source
             );
 
         document.getElementById(
@@ -498,6 +500,9 @@ async function openAlertDetail(
             "modalReviewer"
         ).textContent =
             alertData.reviewed_by || "-";
+
+        renderStatusHistory(alertData.status_history);
+        hideStatusForm();
 
         // Marca el botón del estado actual.
         document.querySelectorAll(
@@ -687,14 +692,77 @@ function renderEvidence(
    CAMBIAR ESTADO
 ========================= */
 
+const STATUS_NAMES = {
+    pending: "Pendiente",
+    reviewed: "Revisada",
+    resolved: "Resuelta"
+};
+
+const SOURCE_NAMES = {
+    web: "Web",
+    vscode: "VS Code"
+};
+
+let pendingStatus = null;
+
+function showStatusForm(newStatus) {
+    pendingStatus = newStatus;
+    const form = document.getElementById("statusForm");
+    document.getElementById("statusTarget").textContent = STATUS_NAMES[newStatus] || newStatus;
+    document.getElementById("statusError").textContent = "";
+    document.querySelectorAll(".status-button").forEach(button => {
+        button.classList.toggle("is-chosen", button.dataset.status === newStatus);
+    });
+    form.hidden = false;
+    document.getElementById("statusJustification").focus();
+    updateStatusCounter();
+}
+
+function hideStatusForm() {
+    pendingStatus = null;
+    const form = document.getElementById("statusForm");
+    form.hidden = true;
+    document.getElementById("statusJustification").value = "";
+    document.getElementById("statusError").textContent = "";
+    document.querySelectorAll(".status-button").forEach(button => button.classList.remove("is-chosen"));
+}
+
+function updateStatusCounter() {
+    const text = document.getElementById("statusJustification").value;
+    document.getElementById("statusCounter").textContent = `${text.length} / 500`;
+    document.getElementById("statusSubmit").disabled = text.trim().length < 5;
+}
+
+function renderStatusHistory(history) {
+    const list = document.getElementById("statusHistory");
+    const items = Array.isArray(history) ? [...history].reverse() : [];
+    if (!items.length) {
+        list.innerHTML = '<li class="state-empty">Sin cambios de estado todavía.</li>';
+        return;
+    }
+    list.innerHTML = items.map(item => `
+        <li class="state-item state-to-${escapeHtml(item.to)}">
+            <div class="state-line">
+                <strong>${escapeHtml(STATUS_NAMES[item.from] || item.from)} → ${escapeHtml(STATUS_NAMES[item.to] || item.to)}</strong>
+                <span class="state-source state-source-${escapeHtml(item.source || "web")}">${escapeHtml(SOURCE_NAMES[item.source] || "Web")}</span>
+            </div>
+            <p>“${escapeHtml(item.justification || "")}”</p>
+            <small>${escapeHtml(item.by || "-")} · ${escapeHtml(formatDate(item.at))}</small>
+        </li>
+    `).join("");
+}
+
 async function updateAlertStatus(
-    newStatus
+    newStatus,
+    justification
 ) {
 
     if (!selectedAlertId) {
         return;
     }
 
+    const submit = document.getElementById("statusSubmit");
+    submit.disabled = true;
 
     try {
 
@@ -711,18 +779,20 @@ async function updateAlertStatus(
 
                     body: JSON.stringify(
                         {
-                            status: newStatus
+                            status: newStatus,
+                            justification
                         }
                     )
                 }
             );
 
+        const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-
-            throw new Error(
-                "No se pudo actualizar"
-            );
+            const detail = typeof data.detail === "string"
+                ? data.detail
+                : "Escribe una justificación de al menos 5 caracteres.";
+            throw new Error(detail);
         }
 
 
@@ -736,11 +806,9 @@ async function updateAlertStatus(
 
     } catch (error) {
 
-        console.error(error);
-
-        alert(
-            "No se pudo actualizar el estado."
-        );
+        document.getElementById("statusError").textContent =
+            error.message || "No se pudo actualizar el estado.";
+        submit.disabled = false;
     }
 }
 
@@ -777,7 +845,8 @@ function createSeverityBadge(
 
 
 function createStatusBadge(
-    status
+    status,
+    source
 ) {
 
     const labels = {
@@ -796,7 +865,7 @@ function createStatusBadge(
         <span
             class="badge alert-status-${status}"
         >
-            ${labels[status]}
+            ${labels[status]}${status !== "pending" && SOURCE_NAMES[source] ? ` · ${SOURCE_NAMES[source]}` : ""}
         </span>
     `;
 }
@@ -944,7 +1013,7 @@ document.querySelectorAll(
             "click",
             () => {
 
-                updateAlertStatus(
+                showStatusForm(
                     button.dataset.status
                 );
             }
@@ -971,3 +1040,14 @@ document.getElementById(
         }
     }
 );
+
+document.getElementById("statusJustification").addEventListener("input", updateStatusCounter);
+
+document.getElementById("statusCancel").addEventListener("click", hideStatusForm);
+
+document.getElementById("statusForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const justification = document.getElementById("statusJustification").value.trim();
+    if (!pendingStatus || justification.length < 5) return;
+    updateAlertStatus(pendingStatus, justification);
+});

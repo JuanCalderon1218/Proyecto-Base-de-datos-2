@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Volver a VS Code | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <style>
+        .handoff { max-width: 460px; margin: 12vh auto 0; padding: 36px 32px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .handoff h1 { font-size: 24px; margin: 18px 0 8px; color: #fff; }
+        .handoff p { color: var(--muted); line-height: 1.55; margin: 0 0 22px; }
+        .handoff .mark { width: 64px; height: 64px; margin: 0 auto; border-radius: 18px; display: grid; place-items: center; font-size: 30px; background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
+        .handoff.error .mark { background: rgba(248, 113, 113, 0.14); color: #fca5a5; }
+        .handoff a.primary-button { display: inline-flex; width: auto; padding: 12px 22px; text-decoration: none; }
+        .handoff small { display: block; margin-top: 18px; color: var(--muted); }
+        .handoff small a { color: var(--accent); }
+    </style>
+</head>
+<body class="login-body">
+<main id="box" class="handoff">
+    <div class="mark" id="mark">↗</div>
+    <h1 id="title">Volviendo a VS Code…</h1>
+    <p id="text">Tu navegador te pedirá permiso para abrir Visual Studio Code.</p>
+    <a id="open" class="primary-button" href="#" hidden>Abrir VS Code</a>
+    <small id="foot">Cuando VS Code confirme el inicio, puedes cerrar esta pestaña.</small>
+</main>
+<script>
+(function () {
+    // Editores que pueden recibir el inicio de sesión de la extensión.
+    var SCHEMES = ["vscode", "vscode-insiders", "vscodium", "cursor", "windsurf"];
+    var EXTENSION = "calderonmango.nosql-anomaly-monitor";
+    var ERRORS = {
+        cancelled: "Cancelaste el inicio con Google.",
+        state: "La solicitud venció o no es válida. Vuelve a intentarlo desde VS Code.",
+        verify: "Google no pudo confirmar tu identidad. Vuelve a intentarlo.",
+        disabled: "El inicio con Google no está disponible en el servidor.",
+        account_disabled: "Tu cuenta está desactivada. Entra a la web para pedir que la reactiven."
+    };
+    var params = new URLSearchParams(location.hash.slice(1));
+    // El token no se queda en la barra de direcciones ni en el historial.
+    history.replaceState(null, "", "/vscode-auth");
+
+    var scheme = params.get("scheme");
+    var nonce = params.get("nonce") || "";
+    var box = document.getElementById("box");
+    var title = document.getElementById("title");
+    var text = document.getElementById("text");
+    var link = document.getElementById("open");
+
+    if (SCHEMES.indexOf(scheme) === -1 || !/^[A-Za-z0-9_-]{16,64}$/.test(nonce)) {
+        box.classList.add("error");
+        document.getElementById("mark").textContent = "!";
+        title.textContent = "Enlace no válido";
+        text.textContent = "Inicia sesión desde la extensión de VS Code con el botón «Iniciar con Google».";
+        document.getElementById("foot").innerHTML = '<a href="/">Ir a la web</a>';
+        return;
+    }
+
+    var back = new URLSearchParams({ nonce: nonce });
+    var error = params.get("error");
+    if (error) {
+        back.set("error", error);
+        box.classList.add("error");
+        document.getElementById("mark").textContent = "!";
+        title.textContent = "No se completó el inicio";
+        text.textContent = ERRORS[error] || "No se pudo iniciar sesión con Google.";
+        document.getElementById("foot").innerHTML = error === "account_disabled"
+            ? '<a href="/">Ir a la web para pedir la reactivación</a>'
+            : "Puedes cerrar esta pestaña y volver a VS Code.";
+    } else {
+        back.set("token", params.get("token") || "");
+        if (params.get("user")) {
+            text.textContent = "Sesión iniciada como " + params.get("user") + ". Tu navegador te pedirá permiso para abrir Visual Studio Code.";
+        }
+    }
+
+    var target = scheme + "://" + EXTENSION + "/auth?" + back.toString();
+    link.href = target;
+    link.hidden = false;
+    link.textContent = error ? "Avisar a VS Code" : "Abrir VS Code";
+    if (!error) location.href = target;
+})();
+</script>
+</body>
+</html>

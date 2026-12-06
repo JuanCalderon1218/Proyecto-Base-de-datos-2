@@ -17,7 +17,7 @@
     for(const a of rows.slice(0,25)) {
       const tr=document.createElement('tr'); tr.className='clickable';
       td(tr,a.alert_id); td(tr,a.user_id); td(tr,(a.types||[]).join(' + ')||a.signature||a.operation); td(tr,a.score);
-      td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,statusLabel(a.status));
+      td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,statusWithSource(a.status,a.status_source),'st '+String(a.status||''));
       tr.dataset.id=a.alert_id;tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label','Ver detalle de '+a.alert_id);
       const open=()=>{selectRow(a.alert_id);send('alertDetails',{id:a.alert_id});};
       tr.addEventListener('click',open);tr.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();open();}});b.appendChild(tr);
@@ -35,6 +35,9 @@
   const fmtDate = v => v ? toDate(v).toLocaleString('es-PE') : '—';
   const STATUS = {pending:'Pendiente',reviewed:'Revisada',resolved:'Resuelta'};
   const statusLabel = v => STATUS[v] || v || '—';
+  const SOURCE = {web:'Web',vscode:'VS Code'};
+  const statusWithSource = (v,src) => v&&v!=='pending'&&SOURCE[src] ? `${statusLabel(v)} · ${SOURCE[src]}` : statusLabel(v);
+  const ACTIONS = [['reviewed','Marcar revisada'],['resolved','Marcar resuelta'],['pending','Volver a pendiente']];
   function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n;}
   function renderAlertDetail(d) {
     const box=showDetailBox(); selectRow(d.alert_id);
@@ -46,7 +49,7 @@
     head.appendChild(close); box.appendChild(head);
     const fmt=fmtDate;
     const grid=el('dl',null,'ad-grid');
-    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',statusLabel(d.status)],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.updated_at||d.created_at)]]){
+    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',statusWithSource(d.status,d.status_source)],['Cambiado por',d.reviewed_by],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.updated_at||d.created_at)]]){
       grid.appendChild(el('dt',k)); grid.appendChild(el('dd',v==null||v===''?'—':v));
     }
     box.appendChild(grid);
@@ -55,6 +58,58 @@
     if(!d.detections?.length) ul.appendChild(el('li','Sin detalle de reglas.'));
     for(const r of d.detections||[]){const li=el('li');li.appendChild(el('b',r.type+' · '+(r.score??0)+' pts'));li.appendChild(el('span',r.reason||''));ul.appendChild(li);}
     box.appendChild(ul);
+    renderStatusEditor(box,d);
+    box.appendChild(el('h3','Historial de estados'));
+    const hist=el('ol',null,'ad-history');
+    const items=(d.status_history||[]).slice().reverse();
+    if(!items.length) hist.appendChild(el('li','Sin cambios de estado todavía.','muted'));
+    for(const h of items){
+      const li=el('li',null,'to-'+String(h.to||''));
+      const line=el('div',null,'h-line');
+      line.appendChild(el('b',`${statusLabel(h.from)} → ${statusLabel(h.to)}`));
+      line.appendChild(el('span',SOURCE[h.source]||'Web','src '+(h.source==='vscode'?'vs':'web')));
+      li.appendChild(line);
+      li.appendChild(el('p','“'+(h.justification||'')+'”'));
+      li.appendChild(el('small',`${h.by||'—'} · ${fmtDate(h.at)}`));
+      hist.appendChild(li);
+    }
+    box.appendChild(hist);
+  }
+  function renderStatusEditor(box,d) {
+    box.appendChild(el('h3','Cambiar estado'));
+    const wrap=el('div',null,'st-editor');
+    const buttons=el('div',null,'st-buttons');
+    const form=el('form',null,'st-form'); form.hidden=true;
+    const label=el('label'); const target=el('b','—');
+    const title=el('span'); title.appendChild(document.createTextNode('Justificación para ')); title.appendChild(target); label.appendChild(title);
+    label.appendChild(el('small','Obligatoria · queda en el historial y en la bitácora'));
+    const area=document.createElement('textarea'); area.rows=3; area.maxLength=500;
+    area.placeholder='Ej.: Se confirmó con el equipo que fue una limpieza programada.';
+    const foot=el('div',null,'st-foot'); const count=el('small','0 / 500');
+    const cancel=el('button','Cancelar'); cancel.type='button';
+    const ok=el('button','Confirmar cambio','primary'); ok.type='submit'; ok.disabled=true;
+    const actions=el('div',null,'st-actions'); actions.append(cancel,ok); foot.append(count,actions);
+    form.append(label,area,foot);
+    let chosen=null;
+    for(const [value,text] of ACTIONS){
+      const b=el('button',text,'st-btn '+value); b.type='button';
+      if(value===d.status){b.disabled=true;b.classList.add('current');b.title='Estado actual';}
+      b.addEventListener('click',()=>{
+        chosen=value; target.textContent=statusLabel(value);
+        for(const x of buttons.children) x.classList.toggle('chosen',x===b);
+        form.hidden=false; area.focus();
+      });
+      buttons.appendChild(b);
+    }
+    const update=()=>{const n=area.value.trim().length;count.textContent=area.value.length+' / 500';ok.disabled=n<5;};
+    area.addEventListener('input',update);
+    cancel.addEventListener('click',()=>{chosen=null;form.hidden=true;area.value='';update();for(const x of buttons.children)x.classList.remove('chosen');});
+    form.addEventListener('submit',ev=>{
+      ev.preventDefault(); if(!chosen||area.value.trim().length<5)return;
+      ok.disabled=true; ok.textContent='Guardando…';
+      send('setStatus',{id:d.alert_id,status:chosen,justification:area.value.trim()});
+    });
+    wrap.append(buttons,form); box.appendChild(wrap);
   }
   function renderEvents(rows) {
     const b=$('eventsBody');b.replaceChildren();
@@ -85,7 +140,7 @@
     const rows=[['Base vigilada',m.database],['Colecciones',(m.collections||[]).join(', ')],['Cambios detectados',m.changes_seen],['Lotes enviados al detector',m.batches_sent],['Último cambio',fmt(m.last_change_at)]];
     for(const [k,v] of rows){const li=document.createElement('li');li.textContent=k;const sm=document.createElement('small');sm.textContent=String(v==null?'—':v);li.appendChild(sm);stats.appendChild(li);}
   }
-  const commands = {refresh:'refresh',health:'health',configure:'configure',key:'key',login:'login',logout:'logout',issues:'issues',dashboard:'dashboard'};
+  const commands = {refresh:'refresh',health:'health',configure:'configure',key:'key',login:'login',googleLogin:'googleLogin',logout:'logout',issues:'issues',dashboard:'dashboard'};
   for (const [id,action] of Object.entries(commands)) $(id).addEventListener('click',()=>send(action));
   for(const b of document.querySelectorAll('[data-preset]')) b.addEventListener('click',()=>send('preset',{kind:b.dataset.preset}));
   $('eventForm').addEventListener('submit',ev=>{
@@ -94,7 +149,11 @@
   });
   window.addEventListener('message',ev=>{
     const msg=ev.data||{};
-    if(msg.type==='status') notice(msg.message,msg.kind||'');
+    if(msg.type==='status'){
+      notice(msg.message,msg.kind||'');
+      // Si falló un cambio de estado, el botón vuelve a quedar disponible.
+      if(msg.kind==='error') for(const b of document.querySelectorAll('.st-form button.primary')){b.textContent='Confirmar cambio';b.disabled=false;}
+    }
     if(msg.type==='config') setText('apiUrl',msg.url);
     if(msg.type==='data'){
       setText('evTotal',msg.summary?.events?.total);setText('evAnom',msg.summary?.events?.anomalous);

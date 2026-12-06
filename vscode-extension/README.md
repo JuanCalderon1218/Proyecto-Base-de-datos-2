@@ -12,10 +12,13 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 - Panel integrado y botón propio en la barra lateral.
 - Indicador **Monitoreo en vivo** (`GET /monitor/status`): muestra si el agente en la nube vigila la base del cliente, los cambios detectados y los lotes enviados.
 - Comprobar `/health` y cambiar el destino entre Render y localhost.
-- Iniciar sesión por `POST /auth/login` (JWT), consultar `GET /dashboard/summary`, `/alerts`, `/events` e `/integrations/history`.
+- Iniciar sesión **con Google** (se abre el navegador y vuelve a VS Code) o con usuario y contraseña (JWT), y consultar `GET /dashboard/summary`, `/alerts`, `/events` e `/integrations/history`.
 - Guardar `EVENT_API_KEY` y JWT mediante `vscode.SecretStorage` (no en el repositorio ni settings.json).
 - Enviar eventos por `POST /events` con `X-API-Key`: normal, UPDATE de 550, DELETE de 550, DELETE de 1500, horario inusual y formulario personalizado.
 - Mostrar resultado real de FastAPI: Score, severidad, reglas y estado de las integraciones.
+- **Cambiar el estado de una alerta** (Revisada, Resuelta o Pendiente) con una justificación obligatoria. En la web se ve como «Revisada · VS Code» y queda en el historial de la alerta y en la bitácora.
+- Ver el historial de estados de cada alerta: quién la cambió, desde dónde (Web o VS Code) y por qué.
+- Si un administrador desactiva tu cuenta, la extensión cierra la sesión y te indica cómo pedir la reactivación desde la web.
 - Abrir las incidencias de GitHub y el dashboard web.
 - Confirmación antes de enviar eventos sintéticos. **No modifica documentos reales de MongoDB:** solo registra eventos en el detector, que pueden crear alertas y notificaciones.
 
@@ -32,13 +35,14 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 ## Instalación rápida
 
 1. En VS Code: **Extensiones** (`Ctrl+Shift+X`) → menú `...` → **Install from VSIX...**.
-2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.2.vsix` y recargar VS Code si se solicita.
+2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.3.vsix` y recargar VS Code si se solicita.
 3. En la barra lateral abrir el icono **NoSQL Monitor** → **Abrir panel completo**.
 4. Pulsa **Comprobar API**. La URL predeterminada es `https://detector-anomalias-nosql.onrender.com`.
 5. Pulsa **API Key** e ingresa el `EVENT_API_KEY` de Render (no el JWT; no publicarlo).
-6. Pulsa **Iniciar sesión** con las credenciales `admin` o `analyst` de tu aplicación. Es independiente de la API Key.
+6. Pulsa **Iniciar con Google** (el navegador pedirá permiso para volver a VS Code) o **Iniciar sesión** con usuario y contraseña. Es independiente de la API Key.
 7. Pulsa **Actualizar** y prueba primero **Normal**. Después puedes enviar **DELETE 1500 · CRITICAL** (puede crear GitHub Issue/Discord).
 8. Comprueba resultados en el panel y en GitHub/Discord. No repitas pruebas críticas sin necesidad.
+9. Abre una alerta y usa **Marcar revisada** o **Marcar resuelta**: escribe la justificación y confirma. También puedes usar el botón ✓ junto a la alerta en la barra lateral o el comando **NoSQL: Cambiar estado de alerta**.
 
 ## Prueba de desarrollo
 

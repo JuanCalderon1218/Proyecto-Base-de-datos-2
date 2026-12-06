@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {DEFAULT_URL,normalizeBaseUrl,validateEvent,preset,apiRequest}=require('../src/api');
+const {DEFAULT_URL,normalizeBaseUrl,validateEvent,validateJustification,statusText,preset,apiRequest}=require('../src/api');
 
 test('Default API is the production Render base',()=>assert.equal(normalizeBaseUrl(DEFAULT_URL),'https://detector-anomalias-nosql.onrender.com'));
 test('allow local HTTP for dev, not insecure remote',()=>{
@@ -38,3 +38,24 @@ test('API errors report 401 without leaking token',async()=>{
  await assert.rejects(apiRequest(DEFAULT_URL,'/events',{fetchImpl:mock}),/Credenciales inválidas/);
 });
 test('invalid route blocked',async()=>{await assert.rejects(apiRequest(DEFAULT_URL,'//attacker.com'),/Ruta no permitida/);});
+
+test('every request identifies the VS Code client',async()=>{
+ let headers;const mock=async(url,opts)=>{headers=opts.headers;return {ok:true,text:async()=>'{}'};};
+ await apiRequest(DEFAULT_URL,'/health',{fetchImpl:mock});
+ assert.match(headers['X-Client'],/^vscode-extension\/\d+\.\d+\.\d+$/);
+});
+test('disabled account errors are explained',async()=>{
+ const mock=async()=>({ok:false,status:403,text:async()=>JSON.stringify({detail:{code:'account_disabled',message:'x'}})});
+ await assert.rejects(apiRequest(DEFAULT_URL,'/alerts',{fetchImpl:mock}),e=>e.code==='account_disabled'&&/desactivada/.test(e.message));
+});
+test('justification is required and normalized',()=>{
+ assert.equal(validateJustification('  ok   con  espacios '),'ok con espacios');
+ assert.throws(()=>validateJustification('abc'),/al menos 5/);
+ assert.throws(()=>validateJustification('x'.repeat(501)),/500/);
+});
+test('status shows where it was changed',()=>{
+ assert.equal(statusText('reviewed','vscode'),'Revisada · VS Code');
+ assert.equal(statusText('resolved','web'),'Resuelta · Web');
+ assert.equal(statusText('pending','vscode'),'Pendiente');
+ assert.equal(statusText('reviewed'),'Revisada');
+});

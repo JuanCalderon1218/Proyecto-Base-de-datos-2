@@ -74,7 +74,7 @@ async def get_alerts(
 
     cursor = (
         database["alerts"]
-        .find(query)
+        .find(query, {"status_history": 0})
         .sort("created_at", -1)
         .skip(skip)
         .limit(limit)
@@ -121,6 +121,11 @@ async def get_alert(
     return alert
 
 
+STATUS_LABELS = {"pending": "Pendiente", "reviewed": "Revisada", "resolved": "Resuelta"}
+SOURCE_LABELS = {"web": "Web", "vscode": "VS Code"}
+MAX_HISTORY = 50
+
+
 @router.patch("/{alert_id}/status")
 async def update_alert_status(
     alert_id: str,
@@ -128,13 +133,7 @@ async def update_alert_status(
     request: Request,
     current_user=Depends(get_current_user),
 ):
-    alert = await database[
-        "alerts"
-    ].find_one(
-        {
-            "alert_id": alert_id
-        }
-    )
+    alert = await database["alerts"].find_one({"alert_id": alert_id})
 
     if alert is None:
         raise HTTPException(
@@ -142,35 +141,56 @@ async def update_alert_status(
             detail="Alerta no encontrada",
         )
 
+    previous = alert.get("status") or "pending"
+    if previous == data.status:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La alerta ya está {STATUS_LABELS[data.status].lower()}.",
+        )
+
+    now = datetime.now(timezone.utc)
+    source = request_source(request)
+    entry = {
+        "from": previous,
+        "to": data.status,
+        "by": current_user["username"],
+        "role": current_user.get("role"),
+        "source": source,
+        "justification": data.justification,
+        "at": now,
+    }
+
     await database["alerts"].update_one(
-        {
-            "alert_id": alert_id
-        },
+        {"alert_id": alert_id},
         {
             "$set": {
                 "status": data.status,
-                "updated_at": datetime.now(timezone.utc),
+                "updated_at": now,
                 "reviewed_by": current_user["username"],
-                "reviewed_at": datetime.now(timezone.utc),
-            }
+                "reviewed_at": now,
+                "status_source": source,
+                "status_justification": data.justification,
+            },
+            # Se guardan los últimos cambios para mostrar el historial en la web y en VS Code.
+            "$push": {"status_history": {"$each": [entry], "$slice": -MAX_HISTORY}},
         },
     )
     await dashboard_cache.clear("dashboard-summary")
 
-    labels = {"pending": "Pendiente", "reviewed": "Revisada", "resolved": "Resuelta"}
     await log_activity(
         request,
         current_user["username"],
-        "action",
+        "extension" if source == SOURCE_VSCODE else "action",
         "Cambió estado de alerta",
-        f"{alert_id}: {labels.get(alert.get('status'), alert.get('status'))} → {labels.get(data.status, data.status)}",
+        f"{alert_id}: {STATUS_LABELS[previous]} → {STATUS_LABELS[data.status]} · «{data.justification}»",
         role=current_user.get("role"),
+        extra={"alert_id": alert_id, "from": previous, "to": data.status},
     )
 
     return {
-        "message": (
-            "Estado actualizado correctamente"
-        ),
+        "message": "Estado actualizado correctamente",
         "alert_id": alert_id,
         "status": data.status,
+        "status_source": source,
+        "history_entry": {**entry, "at": now.isoformat()},
     }

@@ -1,18 +1,22 @@
 'use strict';
 
+const crypto = require('crypto');
 const vscode = require('vscode');
-const {DEFAULT_URL, normalizeBaseUrl, validateEvent, preset, apiRequest} = require('./api');
+const {DEFAULT_URL, EDITOR_SCHEMES, STATUS_LABELS, normalizeBaseUrl, validateEvent, validateJustification, statusText, preset, apiRequest} = require('./api');
 const {htmlForWebview} = require('./view');
 
 const API_SECRET='nosqlMonitor.eventApiKey';
 const JWT_SECRET='nosqlMonitor.jwtToken';
 const ISSUES='https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/issues';
+const GOOGLE_WAIT_MS=10*60*1000;
+const ALERT_ID=/^ALT-[A-Z0-9]{8}$/;
 
 function activate(context) {
   let panel;
   let lastAlerts=[];
   let lastSummary;
   let lastMonitor;
+  let googleLogin; // {nonce, expires} del inicio con Google en curso
   const emitter=new vscode.EventEmitter();
   const log=vscode.window.createOutputChannel('NoSQL Anomaly Monitor');
   const status=vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right,70);
@@ -25,7 +29,20 @@ function activate(context) {
     if(panel) void panel.webview.postMessage({type:'status',message,kind});
     if(kind==='error') vscode.window.showErrorMessage(message);
   };
-  const api=(route,options)=>apiRequest(getUrl(),route,options);
+  async function api(route,options){
+    try{return await apiRequest(getUrl(),route,options);}
+    catch(e){
+      if(e&&e.code==='account_disabled'&&await context.secrets.get(JWT_SECRET)){
+        await context.secrets.delete(JWT_SECRET);clearData();
+        void vscode.window.showErrorMessage(e.message,'Abrir web').then(choice=>{if(choice==='Abrir web')void openWeb(getUrl()+'/');});
+      }
+      throw e;
+    }
+  }
+  function clearData(){
+    lastAlerts=[];lastSummary=undefined;lastMonitor=undefined;emitter.fire();
+    if(panel)void panel.webview.postMessage({type:'data',summary:null,alerts:[],events:[],history:[]});
+  }
   async function bearer() {
     const token=await context.secrets.get(JWT_SECRET);
     if(!token) throw new Error('Inicia sesión JWT para consultar alertas y eventos.');
@@ -66,6 +83,47 @@ function activate(context) {
     notify('API Key guardada de forma segura en VS Code.','success');
   }
   async function login() {
+    const choice=await vscode.window.showQuickPick([
+      {label:'$(account) Continuar con Google',description:'Se abre el navegador',method:'google'},
+      {label:'$(key) Usuario y contraseña',description:'Cuentas creadas por el administrador',method:'password'}
+    ],{placeHolder:'¿Cómo quieres iniciar sesión?',ignoreFocusOut:true});
+    if(!choice)return;
+    if(choice.method==='google')return loginGoogle();
+    return loginPassword();
+  }
+  async function loginGoogle() {
+    const config=await api('/auth/google/config',{timeout:30000});
+    if(!config.enabled)throw new Error('El inicio con Google no está activado en el servidor.');
+    const scheme=EDITOR_SCHEMES.includes(vscode.env.uriScheme)?vscode.env.uriScheme:'vscode';
+    const nonce=crypto.randomBytes(24).toString('base64url');
+    googleLogin={nonce,expires:Date.now()+GOOGLE_WAIT_MS};
+    const query=new URLSearchParams({client:'vscode',nonce,scheme});
+    await openWeb(`${getUrl()}/auth/google/login?${query}`);
+    notify('Completa el inicio con Google en el navegador; VS Code se actualizará al volver.','');
+  }
+  async function handleUri(uri) {
+    if(uri.path!=='/auth')return;
+    const params=new URLSearchParams(uri.query);
+    const pending=googleLogin;googleLogin=undefined;
+    const nonce=params.get('nonce')||'';
+    const valid=pending&&pending.expires>Date.now()&&nonce.length===pending.nonce.length
+      &&crypto.timingSafeEqual(Buffer.from(nonce),Buffer.from(pending.nonce));
+    if(!valid)throw new Error('Inicio con Google no reconocido o vencido. Vuelve a intentarlo desde la extensión.');
+    const error=params.get('error');
+    if(error==='account_disabled'){
+      const choice=await vscode.window.showErrorMessage('Tu cuenta está desactivada. Un administrador debe reactivarla; puedes pedirlo desde la web.','Abrir web');
+      if(choice==='Abrir web')await openWeb(getUrl()+'/');
+      return;
+    }
+    if(error)throw new Error(error==='cancelled'?'Cancelaste el inicio con Google.':'No se pudo iniciar sesión con Google. Vuelve a intentarlo.');
+    const token=params.get('token')||'';
+    if(!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))throw new Error('El servidor no devolvió un token válido.');
+    const me=await apiRequest(getUrl(),'/auth/me',{headers:{Authorization:`Bearer ${token}`},timeout:30000});
+    await context.secrets.store(JWT_SECRET,token);
+    notify('Sesión iniciada con Google como '+(me.display_name||me.username)+'.','success');
+    await refresh();
+  }
+  async function loginPassword() {
     const username=await vscode.window.showInputBox({prompt:'Usuario de la aplicación (admin / analyst)',ignoreFocusOut:true});
     if(username===undefined)return;
     if(!username.trim()) throw new Error('Indica el usuario.');
@@ -84,8 +142,7 @@ function activate(context) {
     const token=await context.secrets.get(JWT_SECRET);
     if(token){try{await api('/auth/logout',{method:'POST',headers:{Authorization:`Bearer ${token}`},timeout:8000});}catch{log.appendLine('Logout local; la sesión remota podría haber expirado.');}}
     await context.secrets.delete(JWT_SECRET);
-    lastAlerts=[];lastSummary=undefined;lastMonitor=undefined;emitter.fire();
-    if(panel)void panel.webview.postMessage({type:'data',summary:null,alerts:[],events:[],history:[]});
+    clearData();
     notify('Sesión cerrada. La API Key de eventos permanece guardada.','success');
   }
   async function refresh() {
@@ -130,7 +187,7 @@ function activate(context) {
     return saved;
   }
   async function showAlert(alertId) {
-    if(typeof alertId!=='string'||!/^ALT-[A-Z0-9]{8}$/.test(alertId))throw new Error('Identificador de alerta no válido.');
+    if(typeof alertId!=='string'||!ALERT_ID.test(alertId))throw new Error('Identificador de alerta no válido.');
     if(!panel) await openPanel();
     void panel.webview.postMessage({type:'alertLoading',id:alertId});
     try{
@@ -138,13 +195,50 @@ function activate(context) {
       const row=await api(`/alerts/${alertId}`,{headers});
       const detail={alert_id:row.alert_id,user_id:row.user_id,operation:row.operation,collection:row.collection,
         records_affected:row.records_affected,score:row.score,severity:row.severity,status:row.status,
-        occurrence_count:row.occurrence_count,created_at:row.created_at,last_seen_at:row.last_seen_at,
+        occurrence_count:row.occurrence_count,created_at:row.created_at,last_seen_at:row.last_seen_at,updated_at:row.updated_at,
+        status_source:row.status_source,reviewed_by:row.reviewed_by,
+        status_history:Array.isArray(row.status_history)?row.status_history.slice(-20).map(h=>({from:h.from,to:h.to,by:h.by,source:h.source,justification:h.justification,at:h.at})):[],
         detections:Array.isArray(row.detections)?row.detections.map(d=>({type:d.type,score:d.score,reason:d.reason})):[]};
       void panel.webview.postMessage({type:'alertDetails',detail});
     }catch(e){
       void panel.webview.postMessage({type:'alertError',id:alertId,message:e.message||'No se pudo obtener el detalle.'});
       throw e;
     }
+  }
+  async function setAlertStatus(alertId,status,justification) {
+    if(typeof alertId!=='string'||!ALERT_ID.test(alertId))throw new Error('Identificador de alerta no válido.');
+    if(!STATUS_LABELS[status])throw new Error('Estado no válido.');
+    const reason=validateJustification(justification);
+    const headers={...await bearer(),'Content-Type':'application/json'};
+    await api(`/alerts/${alertId}/status`,{method:'PATCH',headers,body:{status,justification:reason},timeout:30000});
+    notify(`${alertId} marcada como ${STATUS_LABELS[status].toLowerCase()}.`,'success');
+    vscode.window.showInformationMessage(`NoSQL: ${alertId} → ${statusText(status,'vscode')}`);
+    try{await refresh();}catch(e){log.appendLine('No se pudo refrescar tras cambiar estado: '+e.message);}
+    if(panel)await showAlert(alertId);
+  }
+  async function changeAlertStatus(alertId) {
+    if(alertId&&typeof alertId==='object')alertId=alertId.alertId; // desde el menú contextual del árbol
+    await bearer();
+    if(typeof alertId!=='string'){
+      if(!lastAlerts.length)await refresh();
+      const pick=await vscode.window.showQuickPick(lastAlerts.slice(0,25).map(a=>({
+        label:a.alert_id,description:`${String(a.severity||'').toUpperCase()} · ${a.score||0} pts · ${statusText(a.status,a.status_source)}`,
+        detail:`${a.user_id} · ${(a.types||[]).join(' + ')}`,id:a.alert_id})),{placeHolder:'Elige la alerta',ignoreFocusOut:true});
+      if(!pick)return;
+      alertId=pick.id;
+    }
+    const current=(lastAlerts.find(a=>a.alert_id===alertId)||{}).status;
+    const options=[['reviewed','$(eye) Marcar revisada'],['resolved','$(check) Marcar resuelta'],['pending','$(history) Volver a pendiente']]
+      .filter(([value])=>value!==current).map(([value,label])=>({label,value}));
+    const choice=await vscode.window.showQuickPick(options,{placeHolder:`Nuevo estado para ${alertId}`,ignoreFocusOut:true});
+    if(!choice)return;
+    const justification=await vscode.window.showInputBox({
+      prompt:`Justificación para marcar ${alertId} como ${STATUS_LABELS[choice.value].toLowerCase()} (obligatoria)`,
+      placeHolder:'Ej.: Se confirmó con el equipo que fue una limpieza programada.',ignoreFocusOut:true,
+      validateInput:v=>{try{validateJustification(v);return null;}catch(e){return e.message;}}
+    });
+    if(justification===undefined)return;
+    await setAlertStatus(alertId,choice.value,justification);
   }
   async function openPanel() {
     if(panel){panel.reveal();return;}
@@ -162,7 +256,9 @@ function activate(context) {
           case 'health':await checkHealth();break;
           case 'configure':await saveApiUrl();break;
           case 'key':await saveApiKey();break;
-          case 'login':await login();break;
+          case 'login':await loginPassword();break;
+          case 'googleLogin':await loginGoogle();break;
+          case 'setStatus':await setAlertStatus(msg.id,msg.status,msg.justification);break;
           case 'logout':await logout();break;
           case 'event':await sendEvent(msg.event);break;
           case 'preset':await sendEvent(preset(msg.kind));break;
@@ -183,6 +279,11 @@ function activate(context) {
   cmd('setApiUrl',saveApiUrl);
   cmd('setApiKey',saveApiKey);
   cmd('login',login);
+  cmd('loginGoogle',loginGoogle);
+  cmd('changeAlertStatus',changeAlertStatus);
+  context.subscriptions.push(vscode.window.registerUriHandler({handleUri:async uri=>{
+    try{await handleUri(uri);}catch(e){notify(e.message||String(e),'error');}
+  }}));
   cmd('logout',logout);
   cmd('sendNormal',()=>sendEvent(preset('normal')));
   cmd('sendCritical',()=>sendEvent(preset('critical-delete')));
@@ -200,8 +301,9 @@ function activate(context) {
     getTreeItem:x=>x,
     getChildren:node=>{
       if(node?.section==='alerts')return lastAlerts.slice(0,10).map(a=>{
-        const t=item(a.alert_id,'openAlert','warning',`${String(a.severity||'').toUpperCase()} · ${a.score||0} pts`);
-        t.command.arguments=[a.alert_id];t.tooltip=`${a.user_id} | ${(a.types||[]).join(' + ')}`;return t;
+        const t=item(a.alert_id,'openAlert',a.status==='resolved'?'pass':'warning',`${String(a.severity||'').toUpperCase()} · ${a.score||0} pts · ${statusText(a.status,a.status_source)}`);
+        t.command.arguments=[a.alert_id];t.tooltip=`${a.user_id} | ${(a.types||[]).join(' + ')}`;
+        t.contextValue='nosqlAlert';t.alertId=a.alert_id;return t;
       });
       if(node)return[];
       const items=[item('Abrir panel completo','openPanel','dashboard'),item('Actualizar alertas','refresh','refresh'),

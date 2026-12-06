@@ -429,7 +429,7 @@
             </div>
 
             <div class="detail-item">
-                <span>Revisada por</span>
+                <span>Último cambio por</span>
                 <strong id="modalReviewer">
                     -
                 </strong>
@@ -467,29 +467,44 @@
             </h3>
 
             <div class="status-actions">
-
-                <button
-                    class="status-button status-pending"
-                    data-status="pending"
-                >
-                    Pendiente
-                </button>
-
-                <button
-                    class="status-button status-reviewed"
-                    data-status="reviewed"
-                >
-                    Marcar revisada
-                </button>
-
-                <button
-                    class="status-button status-resolved"
-                    data-status="resolved"
-                >
-                    Marcar resuelta
-                </button>
-
+                <button class="status-button status-pending" data-status="pending">Volver a pendiente</button>
+                <button class="status-button status-reviewed" data-status="reviewed">Marcar revisada</button>
+                <button class="status-button status-resolved" data-status="resolved">Marcar resuelta</button>
             </div>
+
+            <form id="statusForm" class="state-form" hidden>
+                <label for="statusJustification">
+                    <b class="state-title">Justificación para <strong id="statusTarget">—</strong></b>
+                    <span>Obligatoria · queda en el historial y en la bitácora</span>
+                </label>
+                <textarea
+                    id="statusJustification"
+                    rows="3"
+                    minlength="5"
+                    maxlength="500"
+                    required
+                    placeholder="Ej.: Se confirmó con el equipo que el borrado fue una limpieza programada."
+                ></textarea>
+                <div class="state-form-foot">
+                    <small id="statusCounter">0 / 500</small>
+                    <div>
+                        <button type="button" id="statusCancel" class="action-button">Cancelar</button>
+                        <button type="submit" id="statusSubmit" class="primary-button" disabled>Confirmar cambio</button>
+                    </div>
+                </div>
+                <div id="statusError" class="error-message"></div>
+            </form>
+
+        </div>
+
+
+        <div class="modal-section">
+
+            <h3>
+                Historial de estados
+            </h3>
+
+            <ol id="statusHistory" class="state-history"></ol>
 
         </div>
 

@@ -174,6 +174,9 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 | `updated_at` | datetime | Fecha de actualización |
 | `reviewed_by` | string/opcional | Cuenta del sistema que cambió el estado de la alerta |
 | `reviewed_at` | datetime/opcional | Fecha del último cambio de estado |
+| `status_source` | string/opcional | Desde dónde se cambió el estado: web o vscode |
+| `status_justification` | string/opcional | Justificación obligatoria del último cambio de estado |
+| `status_history` | array/opcional | Últimos 50 cambios: estado anterior y nuevo, usuario, origen, justificación y fecha |
 
 ### Colección `sessions`
 
@@ -329,6 +332,8 @@ erDiagram
         string status
         int occurrence_count
         string reviewed_by
+        string status_source
+        array status_history
         datetime created_at
     }
 
@@ -365,6 +370,7 @@ Este diagrama se genera a partir de las clases definidas en `backend/app/schemas
 classDiagram
     class AlertStatusUpdate {
         +status
+        +justification
     }
     class Token {
         +access_token
@@ -563,7 +569,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 
 ### Flujo verificado desde VS Code
 
-1. Abrir el panel **NoSQL Anomaly Monitor** e iniciar sesión con JWT para consultar el dashboard.
+1. Abrir el panel **NoSQL Anomaly Monitor** e iniciar sesión con Google o con usuario y contraseña (JWT) para consultar el dashboard.
 2. Guardar la `EVENT_API_KEY` en **SecretStorage** para enviar eventos.
 3. Enviar una lectura normal (READ de 3 registros): **Score 0, NORMAL**, sin alerta.
 4. Enviar la prueba sintética DELETE de 1 500 registros: **MASS_DELETE, Score 75, CRITICAL**.
@@ -571,7 +577,7 @@ La aplicación incorpora **tres puntos de integración demostrables**. Las dos p
 
 **Alcance:** las pruebas enviadas desde VS Code **no borran documentos reales**; registran eventos de prueba en la API. El **agente de monitoreo en vivo** (`backend/app/monitor/`) se ejecuta en la nube, dentro del servicio de Render, y utiliza **MongoDB Change Streams** para observar inserciones, actualizaciones y eliminaciones reales de la base del cliente con un usuario de solo lectura; guarda el *resume token* para no perder cambios tras un reinicio. Las lecturas y operaciones fallidas requieren eventos instrumentados o simulados. Detalle: [Monitoreo en vivo](docs/monitoreo.md).
 
-**Publicación:** la extensión está publicada en Visual Studio Marketplace (publicador `calderonmango`, versión 1.1.2) y también puede instalarse por VSIX. Incluye el detalle de cada alerta con sus reglas y el indicador de monitoreo en vivo.
+**Publicación:** la extensión está publicada en Visual Studio Marketplace (publicador `calderonmango`, versión 1.1.3) y también puede instalarse por VSIX. Incluye el detalle de cada alerta con sus reglas, el cambio de estado con justificación (visible en la web como «Revisada · VS Code»), el inicio de sesión con Google y el indicador de monitoreo en vivo.
 
 **Documentación adicional:** [Guía técnica e integraciones en GitHub Pages](https://juancalderon1218.github.io/Proyecto-Base-de-datos-2/integraciones/) · [Anexo académico FD05](Documentacion/FD05_Anexo_Integraciones_CALDERON_MANGO_2026.md).
 

@@ -212,6 +212,14 @@ function renderUsers(
                 actions += '<span class="admin-protected-label">Tu cuenta</span>';
             }
 
+            // Solo las cuentas locales desactivadas se pueden eliminar;
+            // las de Google se quedan desactivadas.
+            if (!isSelf && !isGoogle && !user.active) {
+                actions += `
+                    <button class="action-button delete-user-button" data-action="delete" data-username="${escapeHtml(user.username)}">Eliminar</button>
+                `;
+            }
+
             row.innerHTML = `
                 <td>
                     <div class="user-cell">
@@ -263,6 +271,10 @@ async function changeUserRole(select) {
 
 
 function bindUserButtons() {
+
+    document.querySelectorAll('[data-action="delete"]').forEach(button => {
+        button.addEventListener("click", () => openDeleteModal(button.dataset.username));
+    });
 
     document.querySelectorAll(".role-select").forEach(select => {
         select.addEventListener("change", () => changeUserRole(select));
@@ -787,3 +799,51 @@ function escapeHtml(
 
     return div.innerHTML;
 }
+
+/* =========================
+   ELIMINAR USUARIO
+========================= */
+
+let selectedDeleteUser = null;
+
+function openDeleteModal(username) {
+    selectedDeleteUser = username;
+    document.getElementById("deleteUsername").textContent = username;
+    document.getElementById("deleteConfirm").value = "";
+    document.getElementById("deleteError").textContent = "";
+    document.getElementById("deleteSubmit").disabled = true;
+    document.getElementById("deleteModal").classList.add("show");
+    document.getElementById("deleteConfirm").focus();
+}
+
+function closeDeleteModal() {
+    selectedDeleteUser = null;
+    document.getElementById("deleteModal").classList.remove("show");
+}
+
+document.getElementById("deleteConfirm").addEventListener("input", event => {
+    document.getElementById("deleteSubmit").disabled = event.target.value.trim() !== selectedDeleteUser;
+});
+
+document.getElementById("closeDeleteModal").addEventListener("click", closeDeleteModal);
+
+document.getElementById("deleteModal").addEventListener("click", event => {
+    if (event.target.id === "deleteModal") closeDeleteModal();
+});
+
+document.getElementById("deleteForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selectedDeleteUser) return;
+    const submit = document.getElementById("deleteSubmit");
+    submit.disabled = true;
+    try {
+        const response = await apiFetch(`/users/${encodeURIComponent(selectedDeleteUser)}`, { method: "DELETE" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || "No se pudo eliminar el usuario");
+        closeDeleteModal();
+        await loadUsers();
+    } catch (error) {
+        document.getElementById("deleteError").textContent = error.message;
+        submit.disabled = false;
+    }
+});

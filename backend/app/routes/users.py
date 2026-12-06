@@ -457,3 +457,57 @@ async def reset_user_password(
         "message":
             "Contraseña actualizada correctamente"
     }
+
+@router.delete("/{username}")
+async def delete_user(
+    username: str,
+    request: Request,
+    current_user=Depends(require_roles("admin")),
+):
+    """Elimina una cuenta local que ya fue desactivada.
+
+    Las cuentas de Google no se eliminan: basta con desactivarlas, porque si se
+    borran se volverían a crear la próxima vez que la persona entre con Google.
+    La bitácora y las alertas conservan el nombre de usuario como registro histórico.
+    """
+    user = await database["users"].find_one({"username": username})
+
+    if user is None:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+
+    if username == current_user["username"]:
+        raise HTTPException(status_code=400, detail="No puedes eliminar tu propia cuenta")
+
+    if user.get("auth_provider") == "google":
+        raise HTTPException(
+            status_code=400,
+            detail="Las cuentas de Google no se eliminan; mantenla desactivada",
+        )
+
+    if user.get("active", True):
+        raise HTTPException(
+            status_code=409,
+            detail="Primero desactiva la cuenta y luego podrás eliminarla",
+        )
+
+    await database["users"].delete_one({"username": username})
+    now = datetime.now(timezone.utc)
+    await database["sessions"].update_many(
+        {"username": username, "status": "active"},
+        {"$set": {"status": "closed", "ended_at": now, "closed_reason": "user_deleted"}},
+    )
+    await database["reactivation_requests"].update_many(
+        {"username": username, "status": "pending"},
+        {"$set": {"status": "rejected", "resolved_by": current_user["username"], "resolved_at": now}},
+    )
+
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Eliminó usuario",
+        f"{username} ({'Administrador' if user.get('role') == 'admin' else 'Analista'}, cuenta local)",
+        role=current_user.get("role"),
+    )
+
+    return {"message": "Usuario eliminado", "username": username}

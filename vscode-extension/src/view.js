@@ -17,7 +17,7 @@ function htmlForWebview(webview, extensionUri) {
 <div id="notice" class="notice">Inicia sesión para consultar el dashboard y guarda tu API Key para enviar eventos de prueba.</div>
 <section class="toolbar">
  <span class="label">API</span><code id="apiUrl">—</code>
- <button id="configure">Configurar URL</button><button id="key">API Key</button><button id="login">Iniciar sesión</button><button id="logout">Cerrar sesión</button>
+ <button id="configure">Configurar URL</button><button id="key">API Key</button><button id="googleLogin" class="google"><span class="g" aria-hidden="true"></span>Iniciar con Google</button><button id="login">Usuario y contraseña</button><button id="logout">Cerrar sesión</button>
 </section>
 <section class="stats">
  <div class="stat"><small>Eventos registrados</small><strong id="evTotal">—</strong></div>
@@ -41,7 +41,7 @@ function htmlForWebview(webview, extensionUri) {
    </form>
    <div id="lastResult" class="result" hidden><h3>Respuesta de FastAPI</h3><pre id="resultText"></pre></div>
   </section>
-  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona para ver los detalles</span></div><div id="alertDetails" class="alert-detail" hidden></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="6">Inicia sesión para consultar alertas.</td></tr></tbody></table></div></section>
+  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona una alerta para ver el detalle y cambiar su estado</span></div><div id="alertDetails" class="alert-detail" hidden></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="6">Inicia sesión para consultar alertas.</td></tr></tbody></table></div></section>
   <section class="panel"><div class="section-head"><h2>Últimos eventos</h2><span>Registrados por la API</span></div><div class="table-scroll"><table><thead><tr><th>Evento</th><th>Operación</th><th>Registros</th><th>Usuario</th><th>Score</th><th>Estado</th></tr></thead><tbody id="eventsBody"><tr><td colspan="6">Inicia sesión para consultar eventos.</td></tr></tbody></table></div></section>
  </main>
  <aside>

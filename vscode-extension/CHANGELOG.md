@@ -1,5 +1,13 @@
 # Historial de cambios
 
+## 1.1.3 - 2026-12-06
+
+- Nuevo: **iniciar sesión con Google**. La extensión abre el navegador y, al terminar, vuelve a VS Code con la sesión iniciada. Un código de un solo uso evita aceptar inicios que la extensión no pidió.
+- Nuevo: **cambiar el estado de una alerta** desde el detalle del panel, desde la barra lateral (botón ✓) o con el comando «NoSQL: Cambiar estado de alerta». La justificación es obligatoria.
+- El estado muestra desde dónde se cambió («Revisada · VS Code», «Resuelta · Web») y el detalle incluye el historial de cambios con su justificación.
+- Si un administrador desactiva tu cuenta, la extensión cierra la sesión y lo explica en lugar de mostrar un error genérico.
+- Cada solicitud envía la cabecera `X-Client` para que la bitácora del sistema registre que la acción vino de VS Code.
+
 ## 1.1.2 - 2026-12-04
 
 - Corregido: las fechas se mostraban 5 horas adelantadas. Ahora se interpretan en UTC y se muestran en la hora local.

@@ -886,3 +886,38 @@ a.action-button { text-decoration: none; display: inline-flex; align-items: cent
 .role-select { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; color: var(--text); padding: 7px 10px; font: 600 13px Inter, sans-serif; min-height: 36px; }
 td.nowrap { white-space: nowrap; }
 .user-actions { white-space: nowrap; }
+
+/* ---------- Eliminar usuario ---------- */
+.action-button.delete-user-button { color: #fca5a5; border-color: rgba(248, 113, 113, 0.35); }
+.action-button.delete-user-button:hover { background: rgba(248, 113, 113, 0.12); }
+.delete-warning { color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
+.delete-warning strong { color: var(--text); }
+.primary-button.danger-button { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; }
+.primary-button.danger-button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- Cambio de estado con justificación ---------- */
+.status-button.is-chosen { outline: 2px dashed currentColor; outline-offset: 2px; }
+.state-form { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.02); }
+.state-form label { display: grid; gap: 2px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.state-form .state-title { font-weight: 600; }
+[class*="alert-status-"] { white-space: nowrap; }
+.state-form label span { font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.state-form textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 74px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 14px Inter, sans-serif; }
+.state-form textarea:focus { outline: none; border-color: var(--accent); }
+.state-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.state-form-foot small { color: var(--muted); }
+.state-form-foot > div { display: flex; gap: 8px; }
+.state-form-foot .primary-button { width: auto; padding: 9px 16px; margin: 0; }
+.state-form-foot .primary-button:disabled { opacity: .45; cursor: not-allowed; }
+.state-history { list-style: none; margin: 0; padding: 0 0 0 4px; display: grid; gap: 12px; }
+.state-item { position: relative; padding: 2px 0 2px 18px; border-left: 2px solid var(--line); }
+.state-item::before { content: ""; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.state-to-reviewed::before { background: #60a5fa; }
+.state-to-resolved::before { background: #4ade80; }
+.state-to-pending::before { background: #fbbf24; }
+.state-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.state-item p { margin: 4px 0 2px; color: var(--text); font-style: italic; line-height: 1.45; overflow-wrap: anywhere; }
+.state-item small { color: var(--muted); }
+.state-source { font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: var(--muted); }
+.state-source-vscode { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+.state-empty { color: var(--muted); }

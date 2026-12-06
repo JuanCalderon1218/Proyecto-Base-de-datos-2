@@ -412,6 +412,33 @@
 </div>
 
 
+<!-- MODAL ELIMINAR -->
+
+<div id="deleteModal" class="modal">
+    <div class="modal-content user-modal">
+        <div class="modal-header">
+            <div>
+                <h2>Eliminar usuario</h2>
+                <small>Esta acción no se puede deshacer</small>
+            </div>
+            <button id="closeDeleteModal" class="modal-close" type="button">×</button>
+        </div>
+        <form id="deleteForm" class="user-form">
+            <p class="delete-warning">
+                Se eliminará la cuenta <strong id="deleteUsername"></strong>. La bitácora y las alertas que revisó
+                conservarán su nombre como registro histórico.
+            </p>
+            <div class="form-group">
+                <label for="deleteConfirm">Escribe el nombre de usuario para confirmar</label>
+                <input id="deleteConfirm" type="text" required autocomplete="off" spellcheck="false">
+            </div>
+            <div id="deleteError" class="error-message"></div>
+            <button id="deleteSubmit" type="submit" class="primary-button danger-button" disabled>Eliminar definitivamente</button>
+        </form>
+    </div>
+</div>
+
+
 <script src="/static/js/auth.js"></script>
 <script src="/static/js/theme.js"></script>
 

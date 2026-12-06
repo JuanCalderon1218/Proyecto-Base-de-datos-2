@@ -2,7 +2,7 @@
   "name": "nosql-anomaly-monitor",
   "displayName": "NoSQL Anomaly Monitor",
   "description": "Detecta y analiza anomalías NoSQL desde VS Code: eventos, alertas, Score, Discord y GitHub Issues con FastAPI y MongoDB Atlas.",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "publisher": "calderonmango",
   "license": "MIT",
   "engines": {
@@ -26,7 +26,8 @@
   ],
   "activationEvents": [
     "onView:nosqlMonitor.sidebar",
-    "onCommand:nosqlMonitor.openPanel"
+    "onCommand:nosqlMonitor.openPanel",
+    "onUri"
   ],
   "repository": {
     "type": "git",
@@ -92,7 +93,11 @@
       },
       {
         "command": "nosqlMonitor.login",
-        "title": "NoSQL: Iniciar sesión JWT"
+        "title": "NoSQL: Iniciar sesión"
+      },
+      {
+        "command": "nosqlMonitor.loginGoogle",
+        "title": "NoSQL: Iniciar sesión con Google"
       },
       {
         "command": "nosqlMonitor.logout",
@@ -117,6 +122,11 @@
       {
         "command": "nosqlMonitor.openAlert",
         "title": "NoSQL: Ver detalle de alerta"
+      },
+      {
+        "command": "nosqlMonitor.changeAlertStatus",
+        "title": "NoSQL: Cambiar estado de alerta",
+        "icon": "$(check)"
       }
     ],
     "menus": {
@@ -130,6 +140,19 @@
           "command": "nosqlMonitor.openPanel",
           "when": "view == nosqlMonitor.sidebar",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "nosqlMonitor.changeAlertStatus",
+          "when": "view == nosqlMonitor.sidebar && viewItem == nosqlAlert",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "nosqlMonitor.openAlert",
+          "when": "false"
         }
       ]
     }

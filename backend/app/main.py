@@ -382,6 +382,11 @@ async def privacy_page():
     return FileResponse(FRONTEND_DIR / "privacidad.html")
 
 
+@app.get("/vscode-auth", include_in_schema=False)
+async def vscode_auth_page():
+    return FileResponse(FRONTEND_DIR / "vscode-auth.html")
+
+
 @app.get("/terminos", include_in_schema=False)
 async def terms_page():
     return FileResponse(FRONTEND_DIR / "terminos.html")

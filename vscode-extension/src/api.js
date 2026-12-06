@@ -1,6 +1,22 @@
 'use strict';
 
 const DEFAULT_URL = 'https://detector-anomalias-nosql.onrender.com';
+const VERSION = require('../package.json').version;
+// El servidor usa esta cabecera para anotar en la bitácora que la acción vino de VS Code.
+const CLIENT_HEADER = `vscode-extension/${VERSION}`;
+const STATUS_LABELS = {pending:'Pendiente', reviewed:'Revisada', resolved:'Resuelta'};
+const SOURCE_LABELS = {web:'Web', vscode:'VS Code'};
+// Editores basados en VS Code a los que el servidor puede devolver el inicio con Google.
+const EDITOR_SCHEMES = ['vscode', 'vscode-insiders', 'vscodium', 'cursor', 'windsurf'];
+
+class ApiError extends Error {
+  constructor(message, status, code) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 function normalizeBaseUrl(raw) {
   let url;
@@ -59,8 +75,21 @@ function preset(kind) {
 
 function formatDetail(detail) {
   if (typeof detail === 'string') return detail.slice(0,250);
-  if (Array.isArray(detail)) return 'Verifica los datos del evento.';
+  if (Array.isArray(detail)) return 'Verifica los datos enviados.';
+  if (detail && typeof detail.message === 'string') return detail.message.slice(0,250);
   return 'Error de la API.';
+}
+
+function validateJustification(text) {
+  const clean = String(text || '').split(/\s+/).filter(Boolean).join(' ');
+  if (clean.length < 5) throw new Error('La justificación debe tener al menos 5 caracteres.');
+  if (clean.length > 500) throw new Error('La justificación no puede superar 500 caracteres.');
+  return clean;
+}
+
+function statusText(status, source) {
+  const label = STATUS_LABELS[status] || status || '—';
+  return status && status !== 'pending' && SOURCE_LABELS[source] ? `${label} · ${SOURCE_LABELS[source]}` : label;
 }
 
 async function apiRequest(baseUrl, route, {method='GET', headers={}, body, timeout=16000, fetchImpl=globalThis.fetch}={}) {
@@ -70,7 +99,7 @@ async function apiRequest(baseUrl, route, {method='GET', headers={}, body, timeo
   let response;
   try {
     response = await fetchImpl(endpoint, {
-      method, headers: {Accept:'application/json', ...headers},
+      method, headers: {Accept:'application/json', 'X-Client':CLIENT_HEADER, ...headers},
       body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)),
       signal: AbortSignal.timeout(timeout),
       redirect: 'error'
@@ -83,12 +112,19 @@ async function apiRequest(baseUrl, route, {method='GET', headers={}, body, timeo
   let data;
   try { data = raw ? JSON.parse(raw) : {}; } catch { data = {}; }
   if (!response.ok) {
+    const code = data?.detail && typeof data.detail === 'object' && !Array.isArray(data.detail) ? data.detail.code : undefined;
+    if (code === 'account_disabled') {
+      throw new ApiError('Tu cuenta está desactivada. Un administrador debe reactivarla; puedes pedirlo desde la web.', 403, code);
+    }
     const reason = response.status === 401
       ? 'Credenciales inválidas o sesión vencida. Vuelve a iniciar sesión o revisa la API Key.'
       : formatDetail(data?.detail);
-    throw new Error(`HTTP ${response.status}: ${reason}`);
+    throw new ApiError(`HTTP ${response.status}: ${reason}`, response.status, code);
   }
   return data;
 }
 
-module.exports = { DEFAULT_URL, normalizeBaseUrl, validateEvent, preset, apiRequest };
+module.exports = {
+  DEFAULT_URL, CLIENT_HEADER, STATUS_LABELS, EDITOR_SCHEMES, ApiError,
+  normalizeBaseUrl, validateEvent, validateJustification, statusText, preset, apiRequest
+};

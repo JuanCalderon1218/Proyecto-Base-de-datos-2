@@ -19,9 +19,13 @@ from backend.app.services.audit import (
 METHOD_LABELS = {"password": "Contraseña", "google": "Google"}
 
 
-async def open_session(request, user: dict, method: str) -> str:
-    """Registra la sesión, actualiza el último acceso, la anota en la bitácora y devuelve el JWT."""
-    source = request_source(request)
+async def open_session(request, user: dict, method: str, source: str | None = None) -> str:
+    """Registra la sesión, actualiza el último acceso, la anota en la bitácora y devuelve el JWT.
+
+    ``source`` permite indicar el origen cuando no se deduce de la solicitud, por ejemplo
+    al entrar con Google desde VS Code: Google vuelve al navegador, pero la sesión es de la extensión.
+    """
+    source = source or request_source(request)
     device = describe_device(request.headers.get("user-agent") if request else None, source)
     session_id = f"SES-{uuid4().hex[:8].upper()}"
     started_at = datetime.now(timezone.utc)
