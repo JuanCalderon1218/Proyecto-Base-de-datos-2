@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mi bitácora | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body data-scope="me">
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Mi bitácora</h1>
+                <p>Todo lo que hiciste en la web y en VS Code, con fecha, hora e IP</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+        <section class="cards-grid">
+            <article class="metric-card"><span>Mis acciones hoy</span><strong id="sumToday">—</strong></article>
+            <article class="metric-card"><span>Alertas que revisé</span><strong id="sumReviewed">—</strong></article>
+            <article class="metric-card"><span>Último ingreso</span><strong id="sumLast">—</strong></article>
+            <article class="metric-card"><span>Intentos fallidos (7 días)</span><strong id="sumFailures">—</strong></article>
+        </section>
+        <section class="filters-card">
+            <div class="filter-group">
+                <label for="fKind">Tipo</label>
+                <select id="fKind">
+                    <option value="">Todos</option>
+                    <option value="session">Sesión</option>
+                    <option value="page">Página</option>
+                    <option value="action">Acción</option>
+                    <option value="extension">Extensión</option>
+                    <option value="failure">Fallo</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="fSource">Origen</label>
+                <select id="fSource">
+                    <option value="">Web y VS Code</option>
+                    <option value="web">Web</option>
+                    <option value="vscode">VS Code</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label for="fFrom">Desde</label>
+                <input id="fFrom" type="date">
+            </div>
+            <div class="filter-group">
+                <label for="fTo">Hasta</label>
+                <input id="fTo" type="date">
+            </div>
+            <div class="filter-actions">
+                <button id="applyFilters" class="primary-button table-button">Filtrar</button>
+                <button id="clearFilters" class="secondary-button">Limpiar</button>
+            </div>
+        </section>
+        <section class="events-summary">
+            <span>Mostrando <strong id="activityCount">0</strong> registros</span>
+            <button id="refreshActivity" class="secondary-button">Actualizar</button>
+        </section>
+        <section class="table-card">
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Fecha y hora</th><th>Tipo</th><th>Acción</th><th>Detalle</th><th>Origen</th><th>IP</th></tr>
+                    </thead>
+                    <tbody id="activityBody">
+                        <tr><td colspan="6" class="empty-table">Cargando bitácora…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <p class="page-note">Solo tú ves tu bitácora. Si ves un ingreso o una IP que no reconoces, ciérrala desde Mis sesiones y avisa al administrador.</p>
+    </main>
+</div>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/pagination.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/activity.js"></script>
+</body>
+</html>

@@ -35,6 +35,8 @@ from backend.app.database.connection import (
 
 from backend.app.routes.events import router as events_router
 from backend.app.routes.alerts import router as alerts_router
+from backend.app.routes.activity import router as activity_router
+from backend.app.services.audit import ensure_activity_indexes
 from backend.app.routes.integrations import (
     router as integrations_router,
 )
@@ -87,6 +89,9 @@ async def lifespan(app: FastAPI):
             ("started_at", DESCENDING),
         ]
     )
+
+    # Bitácora: índice TTL de 90 días e índice por usuario.
+    await ensure_activity_indexes()
 
     # Métricas de uso persistentes (sobreviven a los reinicios de Render).
     usage_persistence = UsagePersistence(database["usage_metrics"], metrics)
@@ -196,6 +201,7 @@ app.include_router(dashboard_router)
 app.include_router(events_router)
 app.include_router(alerts_router)
 app.include_router(integrations_router)
+app.include_router(activity_router)
 
 
 @app.get(
@@ -339,6 +345,16 @@ async def integrations_page():
 @app.get("/sessions-page", include_in_schema=False)
 async def sessions_page():
     return FileResponse(FRONTEND_DIR / "sessions.html")
+
+
+@app.get("/activity-page", include_in_schema=False)
+async def activity_page():
+    return FileResponse(FRONTEND_DIR / "activity.html")
+
+
+@app.get("/my-activity-page", include_in_schema=False)
+async def my_activity_page():
+    return FileResponse(FRONTEND_DIR / "my-activity.html")
 
 
 @app.get("/detection/rules")

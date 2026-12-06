@@ -21,7 +21,7 @@
         <header class="topbar">
             <div>
                 <h1>Mis sesiones</h1>
-                <p>Últimos inicios de sesión de tu cuenta</p>
+                <p>Dónde y cuándo iniciaste sesión; cierra las que no reconozcas</p>
             </div>
             <div class="user-box">
                 <span id="currentUsername">Usuario</span>
@@ -29,26 +29,30 @@
             </div>
         </header>
         <section class="cards-grid">
-            <article class="metric-card"><span>Sesiones registradas</span><strong id="sesTotal">—</strong></article>
             <article class="metric-card"><span>Sesiones activas</span><strong id="sesActive">—</strong></article>
-            <article class="metric-card"><span>Sesiones cerradas</span><strong id="sesClosed">—</strong></article>
-            <article class="metric-card"><span>Rol de la cuenta</span><strong id="sesRole">—</strong></article>
+            <article class="metric-card"><span>Sesiones registradas</span><strong id="sesTotal">—</strong></article>
+            <article class="metric-card"><span>Duración promedio</span><strong id="sesAvg">—</strong></article>
+            <article class="metric-card"><span>Dispositivos / IP distintas</span><strong id="sesIps">—</strong></article>
         </section>
         <section class="table-card">
             <div class="table-wrapper">
                 <table class="data-table">
                     <thead>
-                        <tr><th>Inicio</th><th>Expira</th><th>Cierre</th><th>Estado</th><th>Sesión</th></tr>
+                        <tr><th>Estado</th><th>Inicio</th><th>Fin</th><th>Acceso</th><th>Origen</th><th>IP</th><th><span class="visually-hidden">Acciones</span></th></tr>
                     </thead>
                     <tbody id="sessionsBody">
-                        <tr><td colspan="5" class="empty-table">Cargando sesiones…</td></tr>
+                        <tr><td colspan="7" class="empty-table">Cargando sesiones…</td></tr>
                     </tbody>
                 </table>
             </div>
         </section>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+            <button type="button" id="closeOthers" class="danger-button" disabled>Cerrar todas las demás sesiones</button>
+        </div>
+        <p class="page-note" id="sessionsMsg" role="status"></p>
         <section class="info-card" style="margin-top:20px">
             <h2>Seguridad de la cuenta</h2>
-            <p>Si ves una sesión que no reconoces, cierra sesión y pide a un administrador que cambie tu contraseña.</p>
+            <p>Si ves una sesión o una IP que no reconoces, ciérrala aquí y avisa al administrador para que cambie tu contraseña.</p>
         </section>
     </main>
 </div>

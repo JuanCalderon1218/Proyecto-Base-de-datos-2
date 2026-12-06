@@ -1,10 +1,11 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from backend.app.auth.security import get_current_user
 
 from backend.app.database.connection import database
+from backend.app.services.audit import SOURCE_VSCODE, log_activity, request_source
 from backend.app.schemas.alert import AlertStatusUpdate
 from backend.app.observability import dashboard_cache
 
@@ -21,6 +22,12 @@ async def get_alerts(
     status: str | None = None,
     user_id: str | None = None,
     operation: str | None = None,
+    request: Request = None,
+    reviewed_by: str | None = Query(
+        default=None,
+        max_length=80,
+        description="Usuario que cambió el estado; «me» para el usuario actual.",
+    ),
     limit: int = Query(
         default=100,
         ge=1,
@@ -47,6 +54,21 @@ async def get_alerts(
 
     if operation:
         query["operation"] = operation
+
+    if skip == 0 and request_source(request) == SOURCE_VSCODE:
+        await log_activity(
+            request,
+            current_user["username"],
+            "extension",
+            "Consultó alertas",
+            "Panel de VS Code",
+            role=current_user.get("role"),
+        )
+
+    if reviewed_by:
+        query["reviewed_by"] = (
+            current_user["username"] if reviewed_by == "me" else reviewed_by
+        )
 
     alerts = []
 
@@ -103,6 +125,7 @@ async def get_alert(
 async def update_alert_status(
     alert_id: str,
     data: AlertStatusUpdate,
+    request: Request,
     current_user=Depends(get_current_user),
 ):
     alert = await database[
@@ -133,6 +156,16 @@ async def update_alert_status(
         },
     )
     await dashboard_cache.clear("dashboard-summary")
+
+    labels = {"pending": "Pendiente", "reviewed": "Revisada", "resolved": "Resuelta"}
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Cambió estado de alerta",
+        f"{alert_id}: {labels.get(alert.get('status'), alert.get('status'))} → {labels.get(data.status, data.status)}",
+        role=current_user.get("role"),
+    )
 
     return {
         "message": (

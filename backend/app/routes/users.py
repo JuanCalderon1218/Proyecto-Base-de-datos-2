@@ -4,6 +4,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
     status,
 )
 
@@ -15,6 +16,8 @@ from backend.app.auth.security import (
 from backend.app.database.connection import (
     database,
 )
+
+from backend.app.services.audit import log_activity
 
 from backend.app.schemas.user import (
     UserActiveUpdate,
@@ -78,6 +81,8 @@ async def get_users(
 )
 async def create_user(
     user_data: UserCreate,
+
+    request: Request,
 
     current_user=Depends(
         require_roles("admin")
@@ -146,6 +151,15 @@ async def create_user(
     )
 
 
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Creó usuario",
+        f"{username} (analista)",
+        role=current_user.get("role"),
+    )
+
     return {
         "message":
             "Usuario creado correctamente",
@@ -170,6 +184,8 @@ async def create_user(
 )
 async def update_user_active(
     username: str,
+
+    request: Request,
 
     update: UserActiveUpdate,
 
@@ -238,6 +254,28 @@ async def update_user_active(
     )
 
 
+    # Al desactivar una cuenta se cierran sus sesiones abiertas.
+    if update.active is False:
+        await database["sessions"].update_many(
+            {"username": username, "status": "active"},
+            {
+                "$set": {
+                    "status": "closed",
+                    "ended_at": datetime.now(timezone.utc),
+                    "closed_reason": "account_disabled",
+                }
+            },
+        )
+
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Activó usuario" if update.active else "Desactivó usuario",
+        username,
+        role=current_user.get("role"),
+    )
+
     return {
         "message":
             "Estado actualizado correctamente",
@@ -259,6 +297,8 @@ async def update_user_active(
 )
 async def reset_user_password(
     username: str,
+
+    request: Request,
 
     update: UserPasswordReset,
 
@@ -328,6 +368,15 @@ async def reset_user_password(
         },
     )
 
+
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Restableció contraseña",
+        username,
+        role=current_user.get("role"),
+    )
 
     return {
         "message":

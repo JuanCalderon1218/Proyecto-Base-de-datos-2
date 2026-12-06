@@ -25,6 +25,14 @@ from backend.app.auth.security import (
 from backend.app.config.settings import settings
 from backend.app.database.connection import database
 from backend.app.observability import logger
+from backend.app.services.audit import (
+    SOURCE_VSCODE,
+    client_ip,
+    describe_device,
+    format_duration,
+    log_activity,
+    request_source,
+)
 from backend.app.schemas.auth import Token
 from backend.app.schemas.user import UserPublic
 
@@ -47,20 +55,22 @@ async def login(
     ],
 ):
 
-    # Render agrega la IP real del cliente al final de X-Forwarded-For;
-    # se usa la última para que no se pueda falsificar desde el navegador.
-    forwarded = request.headers.get("x-forwarded-for", "")
-    client_ip = (
-        forwarded.split(",")[-1].strip()
-        or (request.client.host if request.client else None)
-    )
-    limiter_key = login_limiter.key(form_data.username, client_ip)
+    ip = client_ip(request)
+    source = request_source(request)
+    limiter_key = login_limiter.key(form_data.username, ip)
     wait_seconds = login_limiter.retry_after(limiter_key)
 
     if wait_seconds:
         logger.warning(
             "login_blocked username=%s",
             form_data.username,
+        )
+        await log_activity(
+            request,
+            form_data.username,
+            "failure",
+            "Ingreso bloqueado por intentos fallidos",
+            f"Espera de {max(1, wait_seconds // 60)} minuto(s)",
         )
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -81,6 +91,13 @@ async def login(
         logger.warning(
             "login_failed username=%s",
             form_data.username,
+        )
+        await log_activity(
+            request,
+            form_data.username,
+            "failure",
+            "Usuario o contraseña incorrectos",
+            "Inicio de sesión con contraseña",
         )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -112,7 +129,28 @@ async def login(
             "expires_at": expires_at,
             "ended_at": None,
             "status": "active",
+            "method": "password",
+            "source": source,
+            "ip": ip,
+            "device": describe_device(request.headers.get("user-agent"), source),
         }
+    )
+
+    await database["users"].update_one(
+        {"username": user["username"]},
+        {"$set": {"last_login_at": started_at}},
+    )
+
+    from_vscode = source == SOURCE_VSCODE
+    await log_activity(
+        request,
+        user["username"],
+        "extension" if from_vscode else "session",
+        "Inició sesión desde VS Code" if from_vscode else "Inició sesión",
+        "Contraseña · " + describe_device(request.headers.get("user-agent"), source),
+        role=user.get("role"),
+        source=source,
+        extra={"method": "password", "session_id": session_id},
     )
 
     access_token = create_access_token(
@@ -136,6 +174,7 @@ async def login(
 
 @router.post("/logout")
 async def logout(
+    request: Request,
     current_user=Depends(get_current_user),
     token: str = Depends(oauth2_scheme),
 ):
@@ -164,8 +203,22 @@ async def logout(
                     "ended_at": datetime.now(
                         timezone.utc
                     ),
+                    "closed_reason": "logout",
                 }
             },
+        )
+
+        duration = format_duration(
+            session.get("started_at"),
+            datetime.now(timezone.utc),
+        )
+        await log_activity(
+            request,
+            current_user["username"],
+            "session",
+            "Cerró sesión",
+            f"Duración {duration}" if duration else "",
+            role=current_user.get("role"),
         )
 
         logger.info(
@@ -179,30 +232,122 @@ async def logout(
     }
 
 
+def session_id_from_token(token: str) -> str | None:
+    """Id de la sesión incluido en el JWT ya validado."""
+    try:
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=[settings.jwt_algorithm],
+        )
+    except jwt.InvalidTokenError:
+        return None
+    return payload.get("sid")
+
+
 @router.get("/sessions/me")
 async def my_sessions(
     current_user=Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
 ):
+    current_sid = session_id_from_token(token)
+    now = datetime.now(timezone.utc)
     sessions = []
 
     cursor = (
         database["sessions"]
         .find(
-            {
-                "username": current_user["username"]
-            },
-            {
-                "_id": 0
-            },
+            {"username": current_user["username"]},
+            {"_id": 0},
         )
         .sort("started_at", -1)
-        .limit(20)
+        .limit(50)
     )
 
     async for session in cursor:
+        expires_at = session.get("expires_at")
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if session.get("status") == "active" and expires_at is not None and expires_at <= now:
+            session["status"] = "expired"
+        session["current"] = session.get("session_id") == current_sid
         sessions.append(session)
 
     return sessions
+
+
+async def _close_sessions(query: dict, reason: str) -> int:
+    result = await database["sessions"].update_many(
+        query,
+        {
+            "$set": {
+                "status": "closed",
+                "ended_at": datetime.now(timezone.utc),
+                "closed_reason": reason,
+            }
+        },
+    )
+    return result.modified_count
+
+
+@router.post("/sessions/{session_id}/close")
+async def close_my_session(
+    session_id: str,
+    request: Request,
+    current_user=Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
+):
+    """Cierra otra sesión abierta del mismo usuario (por ejemplo, VS Code u otra PC)."""
+    if session_id == session_id_from_token(token):
+        raise HTTPException(
+            status_code=400,
+            detail="Para cerrar esta sesión usa Cerrar sesión",
+        )
+    closed = await _close_sessions(
+        {
+            "session_id": session_id,
+            "username": current_user["username"],
+            "status": "active",
+        },
+        "closed_by_user",
+    )
+    if not closed:
+        raise HTTPException(status_code=404, detail="Sesión no encontrada o ya cerrada")
+    await log_activity(
+        request,
+        current_user["username"],
+        "session",
+        "Cerró otra de sus sesiones",
+        session_id,
+        role=current_user.get("role"),
+    )
+    return {"closed": closed}
+
+
+@router.post("/sessions/close-others")
+async def close_other_sessions(
+    request: Request,
+    current_user=Depends(get_current_user),
+    token: str = Depends(oauth2_scheme),
+):
+    """Cierra todas las sesiones abiertas del usuario excepto la actual."""
+    closed = await _close_sessions(
+        {
+            "username": current_user["username"],
+            "status": "active",
+            "session_id": {"$ne": session_id_from_token(token)},
+        },
+        "closed_by_user",
+    )
+    await log_activity(
+        request,
+        current_user["username"],
+        "session",
+        "Cerró todas sus otras sesiones",
+        f"{closed} sesión(es) cerradas",
+        role=current_user.get("role"),
+    )
+    return {"closed": closed}
 
 
 @router.get(

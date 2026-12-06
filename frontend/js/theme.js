@@ -242,9 +242,9 @@
         { title: "Administración", admin: true, items: [
             ["/users-page", "Usuarios", true],
             ["/usage-page", "Utilización", true],
+            ["/activity-page", "Bitácora", true],
         ] },
-        { title: "Cuenta", items: [
-            ["/sessions-page", "Mis sesiones"],
+        { title: "Ayuda", items: [
             [DOCS_URL, "Documentación", false, true],
         ] },
     ];
@@ -300,6 +300,122 @@
         }
     }
 
+    /* ---------- Menú de perfil (arriba a la derecha) ---------- */
+    const ROLE_LABELS = { admin: "Administrador", analyst: "Analista" };
+
+    function initials(name) {
+        const parts = String(name || "").replace(/[^a-zA-Z0-9 ._-]/g, "").split(/[ ._-]+/).filter(Boolean);
+        const text = parts.length > 1 ? parts[0][0] + parts[1][0] : String(name || "?").slice(0, 2);
+        return text.toUpperCase();
+    }
+
+    function buildUserMenu() {
+        const box = document.querySelector(".user-box");
+        if (!box || box.dataset.menu) return;
+        box.dataset.menu = "1";
+
+        const nameEl = box.querySelector("#currentUsername");
+        const roleEl = box.querySelector("#currentRole");
+
+        const wrap = document.createElement("div");
+        wrap.className = "umenu";
+        box.parentNode.insertBefore(wrap, box);
+        wrap.appendChild(box);
+
+        box.classList.add("uchip");
+        box.setAttribute("role", "button");
+        box.setAttribute("tabindex", "0");
+        box.setAttribute("aria-haspopup", "menu");
+        box.setAttribute("aria-expanded", "false");
+        box.title = "Abrir menú de perfil";
+
+        const avatar = document.createElement("span");
+        avatar.className = "uav";
+        avatar.setAttribute("aria-hidden", "true");
+        const names = document.createElement("span");
+        names.className = "uname";
+        if (nameEl) names.appendChild(nameEl);
+        if (roleEl) names.appendChild(roleEl);
+        const caret = document.createElement("span");
+        caret.className = "ucaret";
+        caret.setAttribute("aria-hidden", "true");
+        caret.textContent = "▾";
+        box.replaceChildren(avatar, names, caret);
+
+        const drop = document.createElement("div");
+        drop.className = "udrop";
+        drop.setAttribute("role", "menu");
+        drop.hidden = true;
+        drop.innerHTML = `
+            <div class="uhead"><span class="uav uav-lg" aria-hidden="true"></span>
+                <div><b class="uh-name"></b><span class="uh-role"></span><span class="uh-method">Cuenta local · contraseña</span></div></div>
+            <a class="uitem" role="menuitem" href="/my-activity-page"><i aria-hidden="true">☰</i>Mi bitácora</a>
+            <a class="uitem" role="menuitem" href="/alerts-page?reviewed_by=me"><i aria-hidden="true">✓</i>Alertas que revisé<span class="ucount" hidden></span></a>
+            <a class="uitem" role="menuitem" href="/sessions-page"><i aria-hidden="true">⏱</i>Mis sesiones</a>
+            <div class="usep" role="separator"></div>
+            <button type="button" class="uitem uout" role="menuitem"><i aria-hidden="true">⎋</i>Cerrar sesión</button>`;
+        wrap.appendChild(drop);
+        drop.querySelector(".uout").addEventListener("click", () => {
+            if (typeof logout === "function") logout();
+        });
+
+        // Los scripts de cada página escriben el usuario y el rol: se reflejan aquí.
+        const refresh = () => {
+            const name = (nameEl && nameEl.textContent.trim()) || "Usuario";
+            const rawRole = roleEl ? roleEl.textContent.trim().toLowerCase() : "";
+            const label = ROLE_LABELS[rawRole] || roleEl?.textContent.trim() || "";
+            if (roleEl && ROLE_LABELS[rawRole]) roleEl.textContent = label;
+            avatar.textContent = initials(name);
+            drop.querySelector(".uav-lg").textContent = initials(name);
+            drop.querySelector(".uh-name").textContent = name;
+            drop.querySelector(".uh-role").textContent = label ? `${name} · ${label}` : name;
+        };
+        refresh();
+        [nameEl, roleEl].forEach((el) => {
+            if (el) new MutationObserver(refresh).observe(el, { childList: true, characterData: true, subtree: true });
+        });
+
+        const open = (show) => {
+            drop.hidden = !show;
+            box.setAttribute("aria-expanded", String(show));
+            wrap.classList.toggle("open", show);
+            if (show) loadReviewCount(drop.querySelector(".ucount"));
+        };
+        box.addEventListener("click", (e) => { e.stopPropagation(); open(drop.hidden); });
+        box.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(drop.hidden); }
+        });
+        document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) open(false); });
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drop.hidden) { open(false); box.focus(); } });
+    }
+
+    let reviewCountLoaded = false;
+    function loadReviewCount(el) {
+        const token = localStorage.getItem("access_token");
+        if (!token || !el || reviewCountLoaded) return;
+        reviewCountLoaded = true;
+        fetch("/activity/me/summary", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (!data || !data.alerts_reviewed) return;
+                el.textContent = String(data.alerts_reviewed);
+                el.hidden = false;
+            })
+            .catch(() => {});
+    }
+
+    /* ---------- Bitácora: página visitada ---------- */
+    function logPageView() {
+        const token = localStorage.getItem("access_token");
+        if (!token || window.location.pathname === "/") return;
+        fetch("/activity/page", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ path: window.location.pathname }),
+            keepalive: true,
+        }).catch(() => {});
+    }
+
     function init() {
         buildNav();
         syncRole();
@@ -307,6 +423,8 @@
         decorateCards();
         watchNumbers();
         addTopbarWidgets();
+        buildUserMenu();
+        logPageView();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();

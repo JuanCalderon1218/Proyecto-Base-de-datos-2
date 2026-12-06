@@ -185,4 +185,46 @@
         </mongodb:runCommand>
     </changeSet>
 
+    <!-- Bitácora de actividad: los registros se borran solos a los 90 días (TTL). -->
+    <changeSet id="010-activity-log-ttl-index" author="juan-carlos">
+        <mongodb:createIndex collectionName="activity_log">
+            <mongodb:keys>{ created_at: 1 }</mongodb:keys>
+            <mongodb:options>{ name: "created_at_ttl_90d", expireAfterSeconds: 7776000 }</mongodb:options>
+        </mongodb:createIndex>
+    </changeSet>
+
+    <changeSet id="011-activity-log-user-created-index" author="juan-carlos">
+        <mongodb:createIndex collectionName="activity_log">
+            <mongodb:keys>{ username: 1, created_at: -1 }</mongodb:keys>
+            <mongodb:options>{ name: "username_1_created_at_-1" }</mongodb:options>
+        </mongodb:createIndex>
+    </changeSet>
+
+    <changeSet id="012-activity-log-schema-validator" author="juan-carlos" failOnError="false">
+        <comment>Validador JSON Schema (modo advertencia) para activity_log</comment>
+        <mongodb:runCommand>
+            <mongodb:command>
+                {
+                    collMod: "activity_log",
+                    validator: {
+                        $jsonSchema: {
+                            bsonType: "object",
+                            required: ["username", "kind", "action", "created_at"],
+                            properties: {
+                            username: { bsonType: "string" },
+                            kind: { enum: ["session", "page", "action", "extension", "failure"] },
+                            action: { bsonType: "string" },
+                            source: { enum: ["web", "vscode"] },
+                            ip: { bsonType: ["string", "null"] },
+                            created_at: { bsonType: "date" }
+                            }
+                        }
+                    },
+                    validationLevel: "moderate",
+                    validationAction: "warn"
+                }
+            </mongodb:command>
+        </mongodb:runCommand>
+    </changeSet>
+
 </databaseChangeLog>

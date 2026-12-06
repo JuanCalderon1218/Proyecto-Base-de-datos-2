@@ -66,6 +66,24 @@ COLLECTIONS = {
         ("expires_at", "datetime", "Vencimiento de la sesión en UTC"),
         ("ended_at", "datetime/null", "Cierre de la sesión, si el usuario la cerró"),
         ("status", "string", "active o closed"),
+        ("method", "string", "Forma de ingreso: password"),
+        ("source", "string", "Origen: web o vscode"),
+        ("ip", "string/null", "IP desde la que se inició la sesión"),
+        ("device", "string", "Navegador y sistema, o VS Code"),
+        ("closed_reason", "string/opcional", "logout, closed_by_user o account_disabled"),
+    ],
+    "activity_log": [
+        ("_id", "ObjectId", "Identificador interno de MongoDB"),
+        ("username", "string", "Cuenta del sistema que realizó la acción"),
+        ("role", "string/null", "Rol de la cuenta en ese momento"),
+        ("kind", "string", "session, page, action, extension o failure"),
+        ("action", "string", "Qué hizo, por ejemplo «Cambió estado de alerta»"),
+        ("detail", "string", "Dato adicional, por ejemplo la alerta o la página"),
+        ("source", "string", "Origen: web o vscode"),
+        ("ip", "string/null", "IP del cliente"),
+        ("device", "string", "Navegador y sistema, o VS Code"),
+        ("extra", "object/opcional", "Datos complementarios, como el método de ingreso"),
+        ("created_at", "datetime", "Fecha en UTC; índice TTL que la borra a los 90 días"),
     ],
     "integration_history": [
         ("_id", "ObjectId", "Identificador interno del historial"),
@@ -267,6 +285,7 @@ Las relaciones son **lógicas**, basadas en los campos `username`, `event_id`, `
 ```mermaid
 erDiagram
     USERS ||--o{{ SESSIONS : "inicia"
+    USERS ||--o{{ ACTIVITY_LOG : "registra"
     USERS ||--o{{ ALERTS : "revisa (reviewed_by)"
     EVENTS ||--o| ALERTS : "puede originar"
     ALERTS ||--o{{ INTEGRATION_HISTORY : "notifica"
@@ -289,6 +308,16 @@ erDiagram
         datetime expires_at
         datetime ended_at
         string status
+    }}
+
+    ACTIVITY_LOG {{
+        ObjectId _id
+        string username
+        string kind
+        string action
+        string source
+        string ip
+        datetime created_at
     }}
 
     EVENTS {{

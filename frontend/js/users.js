@@ -181,6 +181,18 @@ function renderUsers(
             `;
 
 
+            const activityLink = `
+                <a
+                    class="action-button"
+                    href="/activity-page?username=${encodeURIComponent(user.username)}"
+                >
+                    Ver bitácora
+                </a>
+            `;
+
+            actions = activityLink + actions;
+
+
             if (!isAdmin) {
 
                 const activeText =
@@ -189,7 +201,7 @@ function renderUsers(
                         : "Activar";
 
 
-                actions = `
+                actions = activityLink + `
 
                     <button
                         class="action-button"

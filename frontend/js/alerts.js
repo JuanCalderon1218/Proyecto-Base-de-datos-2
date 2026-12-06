@@ -56,7 +56,27 @@ async function loadUser() {
 let alertsPage = 1;
 
 
+function onlyMyReviews() {
+    return new URLSearchParams(window.location.search).get("reviewed_by") === "me";
+}
+
+
+function showMyReviewsChip() {
+    if (!onlyMyReviews()) return;
+    const summary = document.querySelector(".events-summary span");
+    if (!summary || document.getElementById("myReviewsChip")) return;
+    const chip = document.createElement("a");
+    chip.id = "myReviewsChip";
+    chip.className = "filter-chip";
+    chip.href = "/alerts-page";
+    chip.title = "Quitar filtro";
+    chip.textContent = "Solo alertas que revisé ✕";
+    summary.after(chip);
+}
+
+
 async function loadAlerts() {
+    showMyReviewsChip();
 
     const tableBody =
         document.getElementById(
@@ -148,6 +168,12 @@ async function loadAlerts() {
             "operation",
             operation
         );
+    }
+
+
+    // Desde el menú del perfil: «Alertas que revisé».
+    if (onlyMyReviews()) {
+        params.append("reviewed_by", "me");
     }
 
 

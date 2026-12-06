@@ -4,11 +4,13 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Request,
 )
 
 from backend.app.auth.security import require_roles
 from backend.app.database.connection import database
 from backend.app.observability import logger
+from backend.app.services.audit import log_activity
 from backend.app.services.integrations import (
     create_github_issue,
     safe_error_message,
@@ -66,6 +68,7 @@ async def save_history(
 @router.post("/github/{alert_id}")
 async def github_issue(
     alert_id: str,
+    request: Request,
     current_user=Depends(
         require_roles("admin", "analyst")
     ),
@@ -101,12 +104,21 @@ async def github_issue(
         alert_id,
     )
 
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Envió alerta a GitHub manualmente",
+        f"{alert_id} · Issue #{result.get('external_id', '—')}",
+        role=current_user.get("role"),
+    )
     return result
 
 
 @router.post("/discord/{alert_id}")
 async def discord_notification(
     alert_id: str,
+    request: Request,
     current_user=Depends(
         require_roles("admin", "analyst")
     ),
@@ -142,6 +154,14 @@ async def discord_notification(
         alert_id,
     )
 
+    await log_activity(
+        request,
+        current_user["username"],
+        "action",
+        "Envió alerta a Discord manualmente",
+        alert_id,
+        role=current_user.get("role"),
+    )
     return result
 
 
