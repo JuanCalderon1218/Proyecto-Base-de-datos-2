@@ -430,10 +430,10 @@
             </p>
             <div class="form-group">
                 <label for="deleteConfirm">Tu contraseña de administrador</label>
-                <input id="deleteConfirm" type="password" required autocomplete="current-password" maxlength="128">
+                <input id="deleteConfirm" name="admin-confirm" type="password" required autocomplete="new-password" maxlength="128" data-lpignore="true" data-1p-ignore>
             </div>
             <div id="deleteError" class="error-message"></div>
-            <button id="deleteSubmit" type="submit" class="primary-button danger-button" disabled>Eliminar definitivamente</button>
+            <button id="deleteSubmit" type="submit" class="primary-button danger-button">Eliminar definitivamente</button>
         </form>
     </div>
 </div>

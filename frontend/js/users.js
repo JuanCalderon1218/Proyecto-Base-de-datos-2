@@ -814,7 +814,7 @@ function openDeleteModal(username) {
     document.getElementById("deleteUsername").textContent = username;
     document.getElementById("deleteConfirm").value = "";
     document.getElementById("deleteError").textContent = "";
-    document.getElementById("deleteSubmit").disabled = true;
+    document.getElementById("deleteSubmit").disabled = false;
     document.getElementById("deleteModal").classList.add("show");
     document.getElementById("deleteConfirm").focus();
 }
@@ -824,9 +824,6 @@ function closeDeleteModal() {
     document.getElementById("deleteModal").classList.remove("show");
 }
 
-document.getElementById("deleteConfirm").addEventListener("input", event => {
-    document.getElementById("deleteSubmit").disabled = event.target.value.length === 0;
-});
 
 document.getElementById("closeDeleteModal").addEventListener("click", closeDeleteModal);
 
@@ -837,13 +834,18 @@ document.getElementById("deleteModal").addEventListener("click", event => {
 document.getElementById("deleteForm").addEventListener("submit", async event => {
     event.preventDefault();
     if (!selectedDeleteUser) return;
+    const password = document.getElementById("deleteConfirm").value;
+    if (!password) {
+        document.getElementById("deleteError").textContent = "Escribe tu contraseña de administrador.";
+        return;
+    }
     const submit = document.getElementById("deleteSubmit");
     submit.disabled = true;
     try {
         const response = await apiFetch(`/users/${encodeURIComponent(selectedDeleteUser)}`, {
             method: "DELETE",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ admin_password: document.getElementById("deleteConfirm").value }),
+            body: JSON.stringify({ admin_password: password }),
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || "No se pudo eliminar el usuario");
@@ -853,5 +855,6 @@ document.getElementById("deleteForm").addEventListener("submit", async event => 
         document.getElementById("deleteError").textContent = error.message;
         document.getElementById("deleteConfirm").value = "";
         document.getElementById("deleteConfirm").focus();
+        submit.disabled = false;
     }
 });
