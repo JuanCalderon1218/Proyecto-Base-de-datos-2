@@ -224,6 +224,12 @@ async def create_event(
 async def get_events(
     user_id: str | None = None,
     operation: str | None = None,
+    database_name: str | None = Query(
+        default=None,
+        alias="database",
+        max_length=64,
+        description="Base de datos del cliente; «-» para eventos sin base registrada.",
+    ),
     anomalous: bool | None = None,
     success: bool | None = None,
     limit: int = Query(
@@ -248,6 +254,9 @@ async def get_events(
 
     if operation:
         query["operation"] = operation
+
+    if database_name:
+        query["database"] = None if database_name == "-" else database_name
 
     if anomalous is not None:
         query["is_anomalous"] = anomalous
@@ -278,6 +287,28 @@ async def get_events(
         events.append(document)
 
     return events
+
+
+# ---------------------------------
+# Bases registradas (para los filtros)
+# ---------------------------------
+
+@router.get("/databases")
+async def get_event_databases(
+    current_user=Depends(
+        get_current_user
+    ),
+):
+    """Bases del cliente que aparecen en eventos y alertas."""
+    names = set()
+    for collection in ("events", "alerts"):
+        values = await database[collection].distinct("database")
+        names.update(value for value in values if value)
+    unknown = await database["events"].count_documents({"database": None}, limit=1)
+    return {
+        "databases": sorted(names),
+        "has_unknown": unknown > 0,
+    }
 
 
 # ---------------------------------

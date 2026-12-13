@@ -87,7 +87,7 @@ async function loadAlerts() {
     tableBody.innerHTML = `
         <tr>
             <td
-                colspan="9"
+                colspan="10"
                 class="empty-table"
             >
                 Cargando alertas...
@@ -171,6 +171,20 @@ async function loadAlerts() {
     }
 
 
+    const databaseName =
+        document.getElementById(
+            "filterDatabase"
+        ).value;
+
+    if (databaseName) {
+
+        params.append(
+            "database",
+            databaseName
+        );
+    }
+
+
     // Desde el menú del perfil: «Alertas que revisé».
     if (onlyMyReviews()) {
         params.append("reviewed_by", "me");
@@ -236,7 +250,7 @@ async function loadAlerts() {
         tableBody.innerHTML = `
             <tr>
                 <td
-                    colspan="9"
+                    colspan="10"
                     class="empty-table error-text"
                 >
                     Error cargando alertas.
@@ -270,7 +284,7 @@ function renderAlerts(alerts) {
         tableBody.innerHTML = `
             <tr>
                 <td
-                    colspan="9"
+                    colspan="10"
                     class="empty-table"
                 >
                     No se encontraron alertas.
@@ -320,6 +334,10 @@ function renderAlerts(alerts) {
                             alert.operation
                         )}
                     </strong>
+                </td>
+
+                <td>
+                    ${dataLocationHtml(alert)}
                 </td>
 
                 <td>
@@ -445,6 +463,14 @@ async function openAlertDetail(
             "modalOperation"
         ).textContent =
             alertData.operation ?? "-";
+
+
+        document.getElementById(
+            "modalDatabase"
+        ).textContent =
+            alertData.database
+                ? `${alertData.database}${alertData.cluster ? ` · ${alertData.cluster}` : ""}`
+                : "Sin registrar";
 
 
         document.getElementById(
@@ -982,6 +1008,10 @@ document.getElementById(
             "filterOperation"
         ).value = "";
 
+        document.getElementById(
+            "filterDatabase"
+        ).value = "";
+
 
         alertsPage = 1;
         await loadAlerts();
@@ -1051,3 +1081,10 @@ document.getElementById("statusForm").addEventListener("submit", event => {
     if (!pendingStatus || justification.length < 5) return;
     updateAlertStatus(pendingStatus, justification);
 });
+
+
+fillDatabaseFilter(
+    document.getElementById(
+        "filterDatabase"
+    )
+);

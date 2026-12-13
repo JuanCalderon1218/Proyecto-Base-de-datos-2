@@ -88,6 +88,11 @@ async function loadEvents() {
             "filterSuccess"
         ).value;
 
+    const databaseName =
+        document.getElementById(
+            "filterDatabase"
+        ).value;
+
 
     const params =
         new URLSearchParams();
@@ -135,6 +140,15 @@ async function loadEvents() {
         params.append(
             "success",
             success
+        );
+    }
+
+
+    if (databaseName) {
+
+        params.append(
+            "database",
+            databaseName
         );
     }
 
@@ -317,9 +331,7 @@ function renderEvents(events) {
                 </td>
 
                 <td>
-                    ${escapeHtml(
-                        event.collection
-                    )}
+                    ${dataLocationHtml(event)}
                 </td>
 
                 <td>
@@ -478,6 +490,10 @@ document.getElementById(
             "filterSuccess"
         ).value = "";
 
+        document.getElementById(
+            "filterDatabase"
+        ).value = "";
+
         eventsPage = 1;
         await loadEvents();
     }
@@ -489,4 +505,10 @@ document.getElementById(
 ).addEventListener(
     "click",
     loadEvents
+);
+
+fillDatabaseFilter(
+    document.getElementById(
+        "filterDatabase"
+    )
 );

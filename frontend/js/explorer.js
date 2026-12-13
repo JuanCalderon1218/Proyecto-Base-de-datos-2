@@ -641,7 +641,7 @@ async function pollFeed() {
             "Agrupando en un lote antes de enviarlo al motor"));
     } else {
         const total = events.reduce((sum, e) => sum + (e.records_affected || 0), 0);
-        parts.push(step("done", "1", `Change Stream recibió ${formatNumber(total)} cambio(s)`, `${events[0].collection || ""} · ${formatTime(events[events.length - 1].timestamp && events[events.length - 1].timestamp.$date)}`));
+        parts.push(step("done", "1", `Change Stream recibió ${formatNumber(total)} cambio(s)`, `${dataLocationText(events[0])} · ${formatTime(events[events.length - 1].timestamp && events[events.length - 1].timestamp.$date)}`));
         events.slice(0, 3).forEach((e) => {
             parts.push(step("done", "2", `Lote: ${escapeHtml(e.operation)} de ${formatNumber(e.records_affected)} registro(s)`,
                 `${e.event_id} · usuario ${e.user_id}`));

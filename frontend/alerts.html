@@ -200,6 +200,23 @@
 
             <div class="filter-group">
 
+                <label for="filterDatabase">
+                    Base de datos
+                </label>
+
+                <select id="filterDatabase">
+
+                    <option value="">
+                        Todas
+                    </option>
+
+                </select>
+
+            </div>
+
+
+            <div class="filter-group">
+
                 <label for="filterOperation">
                     Operación
                 </label>
@@ -288,6 +305,7 @@
                             <th>Fecha</th>
                             <th>Usuario</th>
                             <th>Operación</th>
+                            <th>Colección</th>
                             <th>Tipo</th>
                             <th>Score</th>
                             <th>Severidad</th>
@@ -368,6 +386,13 @@
             <div class="detail-item">
                 <span>Operación</span>
                 <strong id="modalOperation">
+                    -
+                </strong>
+            </div>
+
+            <div class="detail-item">
+                <span>Base de datos</span>
+                <strong id="modalDatabase">
                     -
                 </strong>
             </div>

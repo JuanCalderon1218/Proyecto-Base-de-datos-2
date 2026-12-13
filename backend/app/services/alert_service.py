@@ -41,7 +41,7 @@ async def create_or_merge_alert(
         )
     )
 
-    async with _merge_locks[f"{event['user_id']}|{signature}"]:
+    async with _merge_locks[f"{event['user_id']}|{event.get('database')}|{signature}"]:
         return await _create_or_merge_alert(event, analysis)
 
 
@@ -65,6 +65,8 @@ async def _create_or_merge_alert(
     existing_alert = await database["alerts"].find_one(
         {
             "user_id": event["user_id"],
+            # Solo se agrupan detecciones de la misma base.
+            "database": event.get("database"),
             "signature": signature,
             "status": "pending",
             "created_at": {
@@ -118,6 +120,8 @@ async def _create_or_merge_alert(
         "user_id": event["user_id"],
         "operation": event["operation"],
         "collection": event["collection"],
+        "database": event.get("database"),
+        "cluster": event.get("cluster"),
         "records_affected": event["records_affected"],
         "types": detection_types,
         "signature": signature,

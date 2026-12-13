@@ -882,9 +882,7 @@ document.getElementById(
                 </td>
 
                 <td>
-                    ${escapeHtml(
-                        event.collection
-                    )}
+                    ${dataLocationHtml(event)}
                 </td>
 
                 <td>

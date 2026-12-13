@@ -475,3 +475,54 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
     else init();
 })();
+
+/* ---------- Base de datos de eventos y alertas ---------- */
+
+/* "base.colección" con la base resaltada; los registros antiguos sin base
+   muestran solo la colección. */
+function dataLocationHtml(item) {
+    const esc = (value) => {
+        const div = document.createElement("div");
+        div.textContent = value === null || value === undefined ? "" : String(value);
+        return div.innerHTML;
+    };
+    const collection = item && item.collection ? esc(item.collection) : "-";
+    if (!item || !item.database) return collection;
+    const title = item.cluster ? ` title="Clúster ${esc(item.cluster)}"` : "";
+    return `<span class="db-loc"${title}><span class="db-loc-coll">${collection}</span><small class="db-loc-db">${esc(item.database)}</small></span>`;
+}
+
+function dataLocationText(item) {
+    if (!item) return "-";
+    const collection = item.collection || "-";
+    return item.database ? `${item.database}.${collection}` : collection;
+}
+
+/* Llena un <select> con las bases que aparecen en eventos y alertas. */
+async function fillDatabaseFilter(select) {
+    if (!select || typeof apiFetch !== "function") return;
+    try {
+        const response = await apiFetch("/events/databases");
+        if (!response.ok) return;
+        const data = await response.json();
+        const current = select.value;
+        select.querySelectorAll("option[data-db]").forEach((option) => option.remove());
+        (data.databases || []).forEach((name) => {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            option.dataset.db = "1";
+            select.appendChild(option);
+        });
+        if (data.has_unknown) {
+            const option = document.createElement("option");
+            option.value = "-";
+            option.textContent = "Sin base registrada";
+            option.dataset.db = "1";
+            select.appendChild(option);
+        }
+        select.value = current;
+    } catch (error) {
+        /* El filtro es opcional: si falla, se muestran todas las bases. */
+    }
+}

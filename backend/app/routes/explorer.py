@@ -555,20 +555,22 @@ async def explorer_feed(
         moment = moment.replace(tzinfo=timezone.utc)
 
     event_fields = {
-        "_id": 0, "event_id": 1, "user_id": 1, "operation": 1, "collection": 1,
+        "_id": 0, "event_id": 1, "user_id": 1, "operation": 1, "collection": 1, "database": 1,
         "records_affected": 1, "timestamp": 1, "is_anomalous": 1, "anomaly_score": 1,
         "severity": 1, "alert_id": 1,
     }
     alert_fields = {
         "_id": 0, "alert_id": 1, "user_id": 1, "severity": 1, "score": 1, "types": 1,
         "reasons": 1, "status": 1, "occurrence_count": 1, "created_at": 1, "updated_at": 1,
-        "operation": 1, "collection": 1, "records_affected": 1,
+        "operation": 1, "collection": 1, "database": 1, "records_affected": 1,
     }
+    # Solo lo ocurrido en la base activa (o eventos sin base registrada).
+    same_base = {"database": {"$in": [sources.active().database, None]}}
     events = await database["events"].find(
-        {"timestamp": {"$gte": moment}}, event_fields
+        {"timestamp": {"$gte": moment}, **same_base}, event_fields
     ).sort([("timestamp", -1)]).limit(15).to_list(length=15)
     alerts = await database["alerts"].find(
-        {"$or": [{"created_at": {"$gte": moment}}, {"updated_at": {"$gte": moment}}]}, alert_fields
+        {"$or": [{"created_at": {"$gte": moment}}, {"updated_at": {"$gte": moment}}], **same_base}, alert_fields
     ).sort([("created_at", -1)]).limit(10).to_list(length=10)
 
     return {"events": to_jsonable(events), "alerts": to_jsonable(alerts)}

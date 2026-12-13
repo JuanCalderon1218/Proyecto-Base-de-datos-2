@@ -22,6 +22,12 @@ async def get_alerts(
     status: str | None = None,
     user_id: str | None = None,
     operation: str | None = None,
+    database_name: str | None = Query(
+        default=None,
+        alias="database",
+        max_length=64,
+        description="Base de datos del cliente; «-» para eventos sin base registrada.",
+    ),
     request: Request = None,
     reviewed_by: str | None = Query(
         default=None,
@@ -54,6 +60,9 @@ async def get_alerts(
 
     if operation:
         query["operation"] = operation
+
+    if database_name:
+        query["database"] = None if database_name == "-" else database_name
 
     if skip == 0 and request_source(request) == SOURCE_VSCODE:
         await log_activity(

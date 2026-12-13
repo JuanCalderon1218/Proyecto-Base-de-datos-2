@@ -293,6 +293,11 @@ async def analyze_user_day(
                         "collection"
                     ),
 
+                "database":
+                    event.get(
+                        "database"
+                    ),
+
                 "records_affected":
                     event.get(
                         "records_affected",

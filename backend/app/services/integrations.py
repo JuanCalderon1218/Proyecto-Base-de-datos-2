@@ -36,6 +36,8 @@ def build_alert_text(alert: dict, note: str | None = None) -> str:
         f"Alerta {alert['alert_id']}",
         f"Usuario: {alert.get('user_id')}",
         f"Operacion: {alert.get('operation')}",
+        *([f"Base: {alert['database']}" + (f" (clúster {alert['cluster']})" if alert.get("cluster") else "")]
+          if alert.get("database") else []),
         f"Coleccion: {alert.get('collection')}",
         f"Score: {alert.get('score')}",
         f"Severidad: {alert.get('severity')}",

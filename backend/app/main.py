@@ -115,6 +115,15 @@ async def lifespan(app: FastAPI):
 
     # Monitoreo en vivo: vigila la base activa elegida en la web o, si no hay,
     # la configurada en el servidor (SOURCE_MONGO_URI y SOURCE_DB).
+    # Filtros por base del cliente en Eventos y Alertas.
+    await database["events"].create_index(
+        [("database", ASCENDING), ("timestamp", DESCENDING)],
+        name="database_1_timestamp_-1",
+    )
+    await database["alerts"].create_index(
+        [("database", ASCENDING), ("created_at", DESCENDING)],
+        name="database_1_created_at_-1",
+    )
     await database[data_sources.SOURCES_COLLECTION].create_index("active", name="active_1")
     source = await data_sources.load_active(database, logger)
     monitor_manager.configure(database, logger)
