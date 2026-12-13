@@ -38,6 +38,7 @@
             <span class="ex-sep"></span>
             <span>Base activa <b id="exActiveDb" class="ex-mono">—</b></span>
             <span id="exPermission" class="ex-pill ex-pill-read">—</span>
+            <button id="exSourcesOpen" class="ex-src-open" type="button" title="Ver y cambiar las bases conectadas">Cambiar base ▾</button>
             <span class="ex-sep"></span>
             <span>Tu rol <b id="exRole">—</b></span>
             <span id="exPing" class="ex-mono ex-ping"></span>
@@ -165,6 +166,48 @@
         <div class="ex-modal-actions">
             <button id="exEditCancel" class="secondary-button" type="button">Cancelar</button>
             <button id="exEditSave" class="primary-button" type="button">Guardar en Atlas</button>
+        </div>
+    </div>
+</div>
+
+<div id="exSourcesModal" class="modal">
+    <div class="modal-content ex-src-modal">
+        <div class="modal-header">
+            <div>
+                <h2>Bases conectadas</h2>
+                <small class="ex-muted">La base activa es la que vigila el detector y la que se puede modificar en el Explorador.</small>
+            </div>
+            <button id="exSourcesClose" class="modal-close" type="button">×</button>
+        </div>
+        <div id="exSrcNotice" class="ex-src-notice" hidden></div>
+        <div id="exSrcList" class="ex-src-list"><p class="ex-muted">Cargando…</p></div>
+
+        <div id="exSrcAdd" class="ex-src-add" hidden>
+            <button id="exSrcToggle" class="secondary-button" type="button">+ Agregar base</button>
+            <form id="exSrcForm" class="ex-src-form" hidden autocomplete="off">
+                <h3>Agregar una base del cliente</h3>
+                <label>Nombre visible
+                    <input id="exSrcName" type="text" maxlength="60" placeholder="Ej.: Tienda del cliente">
+                </label>
+                <label>Cadena de conexión
+                    <span class="ex-src-uri">
+                        <input id="exSrcUri" type="password" autocomplete="new-password" spellcheck="false" placeholder="mongodb+srv://usuario:contraseña@cluster.xxxxx.mongodb.net/">
+                        <button id="exSrcShow" class="ex-src-show" type="button">Ver</button>
+                    </span>
+                    <small class="ex-muted">Atlas → Connect → Drivers. Se guarda cifrada y nunca se vuelve a mostrar.</small>
+                </label>
+                <label>Base de datos
+                    <input id="exSrcDb" type="text" list="exSrcDbList" maxlength="64" spellcheck="false" placeholder="Ej.: empresa_demo">
+                    <datalist id="exSrcDbList"></datalist>
+                </label>
+                <div id="exSrcCheck" class="ex-src-check" hidden></div>
+                <div id="exSrcError" class="ex-error" hidden></div>
+                <label class="ex-src-activate"><input id="exSrcActivate" type="checkbox" checked> Activarla al guardar (el detector empieza a vigilarla)</label>
+                <div class="ex-modal-actions">
+                    <button id="exSrcTest" class="secondary-button" type="button">Probar conexión</button>
+                    <button id="exSrcSave" class="primary-button" type="submit" disabled>Guardar base</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

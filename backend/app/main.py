@@ -39,6 +39,7 @@ from backend.app.routes.activity import router as activity_router
 from backend.app.routes.google_auth import router as google_auth_router
 from backend.app.routes.reactivation import router as reactivation_router
 from backend.app.routes.explorer import router as explorer_router
+from backend.app.routes.sources import router as sources_router
 from backend.app.services.audit import ensure_activity_indexes
 from backend.app.routes.integrations import (
     router as integrations_router,
@@ -53,10 +54,10 @@ from backend.app.observability import (
 from backend.app.auth.security import require_roles
 from backend.app.config.settings import settings
 from backend.app.auth.security import get_current_user
-from backend.app.monitor.agent import DISABLED_STATUS, build_monitor
+from backend.app.monitor.manager import manager as monitor_manager
+from backend.app.services import sources as data_sources
 from backend.app.detection.catalog import describe_rules
 
-live_monitor = None
 
 
 @asynccontextmanager
@@ -112,17 +113,16 @@ async def lifespan(app: FastAPI):
     await usage_persistence.load()
     usage_persistence.start()
 
-    # Monitoreo en vivo: solo se activa si SOURCE_MONGO_URI esta configurado.
-    global live_monitor
-    live_monitor = build_monitor(settings, database, logger)
-    if live_monitor is not None:
-        live_monitor.start()
-        logger.info("Monitoreo en vivo iniciado")
+    # Monitoreo en vivo: vigila la base activa elegida en la web o, si no hay,
+    # la configurada en el servidor (SOURCE_MONGO_URI y SOURCE_DB).
+    await database[data_sources.SOURCES_COLLECTION].create_index("active", name="active_1")
+    source = await data_sources.load_active(database, logger)
+    monitor_manager.configure(database, logger)
+    await monitor_manager.apply(source)
 
     yield
 
-    if live_monitor is not None:
-        await live_monitor.stop()
+    await monitor_manager.stop()
 
     await usage_persistence.stop()
     await dashboard_cache.close()
@@ -209,6 +209,7 @@ app.mount(
 
 app.include_router(analysis_router)
 app.include_router(explorer_router)
+app.include_router(sources_router)
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(statistics_router)
@@ -256,9 +257,7 @@ async def monitor_status(
     current_user=Depends(get_current_user),
 ):
     """Estado del agente de monitoreo en vivo (sin credenciales)."""
-    if live_monitor is None:
-        return DISABLED_STATUS
-    return live_monitor.status
+    return monitor_manager.status()
 
 
 @app.get("/metrics")

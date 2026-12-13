@@ -54,8 +54,10 @@ class MongoMonitor:
         idle_seconds: float = 2.0,
         max_seconds: float = 10.0,
         logger=None,
+        state_id: str = STATE_ID,
     ):
         self.source_uri = source_uri
+        self.state_id = state_id
         self.source_db = source_db
         self.collections = collections
         self.event_api_url = event_api_url
@@ -117,7 +119,7 @@ class MongoMonitor:
     PERSISTED = ("changes_seen", "batches_sent", "batches_failed", "last_change_at", "last_batch_at")
 
     async def _load_token(self):
-        document = await self.state.find_one({"_id": STATE_ID}) or {}
+        document = await self.state.find_one({"_id": self.state_id}) or {}
         counters = document.get("counters") or {}
         for key in self.PERSISTED:
             if key in counters and counters[key] is not None:
@@ -127,7 +129,7 @@ class MongoMonitor:
     async def _save_token(self, token) -> None:
         counters = {key: self.status.get(key) for key in self.PERSISTED}
         await self.state.update_one(
-            {"_id": STATE_ID},
+            {"_id": self.state_id},
             {"$set": {
                 "resume_token": token,
                 "counters": counters,
@@ -137,7 +139,7 @@ class MongoMonitor:
         )
 
     async def _clear_token(self) -> None:
-        await self.state.delete_one({"_id": STATE_ID})
+        await self.state.delete_one({"_id": self.state_id})
 
     # ------------------------------------------------------------------
     # Envio al detector
@@ -271,19 +273,27 @@ DISABLED_STATUS = {
 }
 
 
-def build_monitor(settings, state_database, logger=None) -> MongoMonitor | None:
-    """Crea el agente si la configuracion lo permite; si no, devuelve None."""
-    if not settings.source_mongo_uri:
+def build_monitor(settings, state_database, logger=None, source=None) -> MongoMonitor | None:
+    """Crea el agente si la configuracion lo permite; si no, devuelve None.
+
+    ``source`` es la base activa elegida desde la web (ver services/sources.py);
+    sin ella se usan las variables SOURCE_MONGO_URI y SOURCE_DB del servidor.
+    """
+    source_uri = source.read_uri if source is not None else settings.source_mongo_uri
+    source_db = source.database if source is not None else settings.source_db
+    state_id = source.state_id if source is not None else STATE_ID
+    if not source_uri:
         return None
 
-    if settings.source_db == settings.mongo_db:
+    if source_db == settings.mongo_db:
         # Vigilar la base del propio detector generaria un bucle infinito:
         # cada evento registrado produciria un nuevo cambio.
         if logger is not None:
             logger.error("[monitor] SOURCE_DB no puede ser la base del detector.")
         return None
 
-    collections = [
+    # SOURCE_COLLECTIONS solo aplica a la base configurada en el servidor.
+    collections = [] if source is not None else [
         name.strip()
         for name in (settings.source_collections or "").split(",")
         if name.strip()
@@ -291,8 +301,8 @@ def build_monitor(settings, state_database, logger=None) -> MongoMonitor | None:
     port = os.getenv("PORT", "8000")
 
     return MongoMonitor(
-        source_uri=settings.source_mongo_uri,
-        source_db=settings.source_db,
+        source_uri=source_uri,
+        source_db=source_db,
         collections=collections,
         event_api_url=settings.monitor_event_api_url or f"http://127.0.0.1:{port}/events",
         event_api_key=settings.event_api_key,
@@ -301,4 +311,5 @@ def build_monitor(settings, state_database, logger=None) -> MongoMonitor | None:
         idle_seconds=settings.monitor_batch_idle_seconds,
         max_seconds=settings.monitor_batch_max_seconds,
         logger=logger,
+        state_id=state_id,
     )

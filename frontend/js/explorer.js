@@ -128,7 +128,9 @@ async function loadStatus() {
         : "Sin conexión con MongoDB Atlas";
     $("exCluster").textContent = s.cluster;
     $("exActiveDb").textContent = s.active_database;
+    $("exActiveDb").title = s.source_name ? `${s.source_name} · ${s.cluster}` : "";
     $("exRole").textContent = ROLE_NAMES[s.role] || s.role;
+    $("exSourcesOpen").textContent = s.role === "admin" ? "Cambiar base ▾" : "Ver bases ▾";
     $("exPing").textContent = s.ping_ms !== null && s.ping_ms !== undefined ? `ping ${s.ping_ms} ms` : "";
     const permission = $("exPermission");
     if (s.can_write) {
@@ -663,6 +665,257 @@ async function pollFeed() {
     $("exAlertsCount").textContent = formatNumber(state.alertsSeen.size);
     $("exPipeline").innerHTML = parts.join("");
 }
+
+/* ---------- Bases conectadas ---------- */
+
+const sourcesState = { list: [], canManage: false, checked: null, busy: false };
+
+function timeAgo(value) {
+    if (!value) return "";
+    const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+    if (seconds < 60) return "hace un momento";
+    if (seconds < 3600) return `hace ${Math.round(seconds / 60)} min`;
+    if (seconds < 86400) return `hace ${Math.round(seconds / 3600)} h`;
+    return new Date(value).toLocaleDateString("es-PE");
+}
+
+function permissionChips(item) {
+    const chip = (ok, label) => `<span class="ex-src-chip ${ok ? "ok" : "no"}">${ok ? "✓" : "✕"} ${label}</span>`;
+    return chip(true, "Lectura") + chip(item.can_write, "Escritura") + chip(item.can_watch, "Vigilancia");
+}
+
+function renderSources() {
+    const list = sourcesState.list;
+    if (!list.length) {
+        $("exSrcList").innerHTML = '<p class="ex-muted">Todavía no hay bases. Agrega la primera con su cadena de conexión.</p>';
+        return;
+    }
+    $("exSrcList").innerHTML = list.map((item) => {
+        const origin = item.origin === "servidor"
+            ? '<span class="ex-pill ex-pill-read" title="Configurada con variables en Render">Render</span>'
+            : "";
+        const active = item.active ? '<span class="ex-pill ex-pill-write">Activa</span>' : "";
+        const check = item.last_check
+            ? (item.last_check.ok
+                ? `Probada ${timeAgo(item.last_check.at)}${item.last_check.ping_ms ? ` · ${item.last_check.ping_ms} ms` : ""}`
+                : `<span class="ex-src-bad">Falló ${timeAgo(item.last_check.at)}: ${escapeHtml(item.last_check.error || "")}</span>`)
+            : (item.origin === "servidor" ? "Variables del servidor" : "");
+        const created = item.created_by ? ` · agregada por ${escapeHtml(item.created_by)}` : "";
+        const broken = item.readable ? "" : '<div class="ex-src-bad">No se puede leer la cadena guardada: elimínala y vuelve a agregarla.</div>';
+        const actions = sourcesState.canManage ? `
+            <div class="ex-src-actions">
+                <button type="button" class="ex-src-btn" data-act="test" data-id="${escapeHtml(item.id)}">Probar</button>
+                ${item.active ? "" : `<button type="button" class="ex-src-btn primary" data-act="activate" data-id="${escapeHtml(item.id)}">Activar</button>`}
+                ${item.active || item.origin === "servidor" ? "" : `<button type="button" class="ex-src-btn danger" data-act="delete" data-id="${escapeHtml(item.id)}">Eliminar</button>`}
+            </div>` : "";
+        return `<div class="ex-src-row${item.active ? " active" : ""}" data-id="${escapeHtml(item.id)}">
+            <span class="ex-src-radio" aria-hidden="true"></span>
+            <div class="ex-src-main">
+                <div class="ex-src-title"><b>${escapeHtml(item.name)}</b>${active}${origin}</div>
+                <div class="ex-mono ex-muted ex-src-where">${escapeHtml(item.cluster || "")} / <b>${escapeHtml(item.database || "")}</b>${item.username ? ` · ${escapeHtml(item.username)}` : ""}</div>
+                <div class="ex-src-meta">${permissionChips(item)}<span class="ex-muted">${check}${created}</span></div>
+                ${broken}
+                <div class="ex-src-result" data-result="${escapeHtml(item.id)}" hidden></div>
+            </div>
+            ${actions}
+        </div>`;
+    }).join("");
+}
+
+function srcNotice(message, kind = "ok") {
+    const box = $("exSrcNotice");
+    box.className = `ex-src-notice ${kind}`;
+    box.textContent = message;
+    box.hidden = !message;
+}
+
+async function loadSources() {
+    try {
+        const response = await apiFetch("/sources");
+        const data = await readJson(response);
+        if (!response.ok) throw new Error(errorText(data, "No se pudo leer la lista de bases."));
+        sourcesState.list = data.sources || [];
+        sourcesState.canManage = Boolean(data.can_manage);
+        $("exSrcAdd").hidden = !sourcesState.canManage;
+        renderSources();
+    } catch (error) {
+        $("exSrcList").innerHTML = `<p class="ex-error">${escapeHtml(error.message)}</p>`;
+    }
+}
+
+function openSources() {
+    srcNotice("");
+    $("exSourcesModal").classList.add("show");
+    loadSources();
+}
+
+function closeSources() {
+    $("exSourcesModal").classList.remove("show");
+}
+
+function checkSummary(result) {
+    if (!result.ok) {
+        return `<div class="ex-src-bad">✕ ${escapeHtml(result.error || "No se pudo conectar.")}</div>`;
+    }
+    const lines = [
+        `<div><b>✓ Conectado</b> a <span class="ex-mono">${escapeHtml(result.cluster)}</span> como <span class="ex-mono">${escapeHtml(result.username || "")}</span>${result.ping_ms ? ` · ${result.ping_ms} ms` : ""}</div>`,
+    ];
+    if (result.database) {
+        lines.push(`<div>Base <b class="ex-mono">${escapeHtml(result.database)}</b> · ${formatNumber(result.collections.length)} colección(es)${result.collections.length ? `: <span class="ex-mono">${escapeHtml(result.collections.slice(0, 6).join(", "))}${result.collections.length > 6 ? "…" : ""}</span>` : ""}</div>`);
+        lines.push(`<div class="ex-src-meta">${permissionChips({ can_write: result.can_write, can_watch: result.can_watch })}</div>`);
+    }
+    (result.warnings || []).forEach((warning) => lines.push(`<div class="ex-src-warn">⚠ ${escapeHtml(warning)}</div>`));
+    return lines.join("");
+}
+
+async function postJson(url, body) {
+    const response = await apiFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+    });
+    const data = await readJson(response);
+    if (!response.ok) throw new Error(errorText(data, "La operación falló."));
+    return data;
+}
+
+function formValues() {
+    return {
+        name: $("exSrcName").value.trim(),
+        uri: $("exSrcUri").value.trim(),
+        database: $("exSrcDb").value.trim(),
+    };
+}
+
+function resetForm() {
+    $("exSrcForm").reset();
+    $("exSrcActivate").checked = true;
+    $("exSrcUri").type = "password";
+    $("exSrcShow").textContent = "Ver";
+    $("exSrcCheck").hidden = true;
+    $("exSrcError").hidden = true;
+    $("exSrcSave").disabled = true;
+    sourcesState.checked = null;
+}
+
+async function afterSourceChange(message) {
+    srcNotice(message, "ok");
+    state.database = null;
+    state.collection = null;
+    state.docsSkip = 0;
+    editor.value = "";
+    syncLines();
+    await loadStatus();
+    await loadTree();
+    loadMonitor();
+    await loadSources();
+}
+
+$("exSourcesOpen").addEventListener("click", openSources);
+$("exSourcesClose").addEventListener("click", closeSources);
+$("exSourcesModal").addEventListener("click", (event) => { if (event.target.id === "exSourcesModal") closeSources(); });
+
+$("exSrcToggle").addEventListener("click", () => {
+    const form = $("exSrcForm");
+    form.hidden = !form.hidden;
+    $("exSrcToggle").textContent = form.hidden ? "+ Agregar base" : "Cancelar";
+    if (!form.hidden) { resetForm(); $("exSrcName").focus(); }
+});
+
+$("exSrcShow").addEventListener("click", () => {
+    const input = $("exSrcUri");
+    input.type = input.type === "password" ? "text" : "password";
+    $("exSrcShow").textContent = input.type === "password" ? "Ver" : "Ocultar";
+});
+
+["exSrcUri", "exSrcDb"].forEach((id) => $(id).addEventListener("input", () => {
+    sourcesState.checked = null;
+    $("exSrcSave").disabled = true;
+}));
+
+$("exSrcTest").addEventListener("click", async () => {
+    const values = formValues();
+    $("exSrcError").hidden = true;
+    $("exSrcCheck").hidden = false;
+    $("exSrcCheck").innerHTML = '<span class="ex-muted">Probando conexión con Atlas…</span>';
+    $("exSrcTest").disabled = true;
+    try {
+        const result = await postJson("/sources/test", { uri: values.uri, database: values.database || null });
+        $("exSrcDbList").innerHTML = (result.databases || []).map((name) => `<option value="${escapeHtml(name)}">`).join("");
+        $("exSrcCheck").innerHTML = checkSummary(result)
+            + (!values.database && result.ok ? '<div class="ex-src-warn">Elige la base de datos y vuelve a probar.</div>' : "");
+        const ready = result.ok && Boolean(values.database);
+        sourcesState.checked = ready ? values : null;
+        $("exSrcSave").disabled = !ready;
+    } catch (error) {
+        $("exSrcCheck").hidden = true;
+        $("exSrcError").textContent = error.message;
+        $("exSrcError").hidden = false;
+    } finally {
+        $("exSrcTest").disabled = false;
+    }
+});
+
+$("exSrcForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const values = formValues();
+    if (!sourcesState.checked || sourcesState.checked.uri !== values.uri || sourcesState.checked.database !== values.database) {
+        $("exSrcError").textContent = "Prueba la conexión antes de guardar.";
+        $("exSrcError").hidden = false;
+        return;
+    }
+    $("exSrcSave").disabled = true;
+    try {
+        const activate = $("exSrcActivate").checked;
+        const data = await postJson("/sources", { ...values, activate });
+        resetForm();
+        $("exSrcForm").hidden = true;
+        $("exSrcToggle").textContent = "+ Agregar base";
+        await afterSourceChange(activate
+            ? `Listo: el detector ahora vigila ${data.source.database} (${data.source.name}).`
+            : `Base ${data.source.name} agregada. Actívala cuando quieras vigilarla.`);
+    } catch (error) {
+        $("exSrcError").textContent = error.message;
+        $("exSrcError").hidden = false;
+        $("exSrcSave").disabled = false;
+    }
+});
+
+$("exSrcList").addEventListener("click", async (event) => {
+    const button = event.target.closest(".ex-src-btn");
+    if (!button || sourcesState.busy) return;
+    const id = button.dataset.id;
+    const item = sourcesState.list.find((entry) => entry.id === id);
+    if (!item) return;
+    const resultBox = document.querySelector(`[data-result="${CSS.escape(id)}"]`);
+    sourcesState.busy = true;
+    button.disabled = true;
+    try {
+        if (button.dataset.act === "test") {
+            resultBox.hidden = false;
+            resultBox.innerHTML = '<span class="ex-muted">Probando…</span>';
+            const result = await postJson(`/sources/${encodeURIComponent(id)}/test`);
+            resultBox.innerHTML = checkSummary(result);
+        } else if (button.dataset.act === "activate") {
+            if (!window.confirm(`¿Activar "${item.name}"?\n\nEl detector dejará de vigilar la base actual y empezará a vigilar ${item.database}. El Explorador trabajará sobre esa base.`)) return;
+            button.textContent = "Activando…";
+            await postJson(`/sources/${encodeURIComponent(id)}/activate`);
+            await afterSourceChange(`Listo: el detector ahora vigila ${item.database} (${item.name}).`);
+        } else if (button.dataset.act === "delete") {
+            if (!window.confirm(`¿Eliminar "${item.name}" de la lista?\n\nNo se borra nada en MongoDB Atlas: solo se quita la conexión guardada.`)) return;
+            const response = await apiFetch(`/sources/${encodeURIComponent(id)}`, { method: "DELETE" });
+            const data = await readJson(response);
+            if (!response.ok) throw new Error(errorText(data, "No se pudo eliminar."));
+            srcNotice(`Se quitó ${item.name} de la lista.`, "ok");
+            await loadSources();
+        }
+    } catch (error) {
+        srcNotice(error.message, "bad");
+    } finally {
+        sourcesState.busy = false;
+        button.disabled = false;
+    }
+});
 
 /* ---------- Inicio ---------- */
 

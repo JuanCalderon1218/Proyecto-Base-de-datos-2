@@ -2,9 +2,9 @@
 
 - Cualquier usuario con sesión puede ver bases, colecciones, documentos e índices
   y ejecutar consultas de lectura.
-- Solo el administrador puede escribir, y solo en la base del cliente
-  (``SOURCE_DB``, por defecto ``empresa_demo``), con una conexión aparte
-  (``EXPLORER_MONGO_URI``) cuyo usuario de Atlas solo tiene permiso sobre esa base.
+- Solo el administrador puede escribir, y solo en la base activa del cliente
+  (la elegida en "Bases conectadas" o, si no hay, ``SOURCE_DB`` con la conexión
+  ``EXPLORER_MONGO_URI``), cuyo usuario de Atlas solo tiene permiso sobre esa base.
 - La base del propio detector y las demás son de solo lectura y se muestran con
   los campos sensibles ocultos.
 - Cada escritura y cada intento rechazado queda en la bitácora, y el agente de
@@ -27,7 +27,9 @@ from backend.app.config.settings import settings
 from backend.app.database.connection import client as detector_client
 from backend.app.database.connection import database
 from backend.app.monitor import attribution
+from backend.app.services import sources
 from backend.app.services.audit import log_activity
+from backend.app.services.sources import cluster_name  # noqa: F401 - se usa en las pruebas
 from backend.app.services.mongo_shell import (
     COLLECTION_NAME,
     ParsedCommand,
@@ -57,7 +59,8 @@ _clients: dict[str, AsyncMongoClient] = {}
 
 
 def write_configured() -> bool:
-    return bool(settings.explorer_mongo_uri) and settings.source_db != settings.mongo_db
+    source = sources.active()
+    return bool(source.write_uri) and source.database != settings.mongo_db
 
 
 def _client_for(uri: str) -> AsyncMongoClient:
@@ -66,37 +69,46 @@ def _client_for(uri: str) -> AsyncMongoClient:
     return _clients[uri]
 
 
+async def forget_client(uri: str | None) -> None:
+    client = _clients.pop(uri, None) if uri else None
+    if client is not None:
+        try:
+            await _maybe_await(client.close())
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _other_cluster(source) -> bool:
+    """True si la base activa está en un clúster distinto al del detector."""
+    return bool(source.read_uri) and source.cluster != cluster_name(settings.mongo_uri)
+
+
+def no_write_reason(source) -> str:
+    if source.origin == "web":
+        return "La base activa es de solo lectura: el usuario de su cadena no tiene permiso de escritura."
+    return "La escritura no está configurada en el servidor (falta EXPLORER_MONGO_URI)."
+
+
 def get_database(name: str, write: bool = False):
-    """Base de datos con la conexión que corresponde: escritura solo en SOURCE_DB."""
-    if name == settings.source_db:
-        if settings.explorer_mongo_uri:
-            return _client_for(settings.explorer_mongo_uri)[name]
+    """Base de datos con la conexión que corresponde: escritura solo en la base activa."""
+    source = sources.active()
+    if name == source.database:
+        if source.write_uri:
+            return _client_for(source.write_uri)[name]
         if write:
-            raise HTTPException(
-                status_code=503,
-                detail="La escritura no está configurada: falta EXPLORER_MONGO_URI en el servidor.",
-            )
-        if settings.source_mongo_uri:
-            return _client_for(settings.source_mongo_uri)[name]
+            raise HTTPException(status_code=503, detail=no_write_reason(source))
+        if source.read_uri:
+            return _client_for(source.read_uri)[name]
         return detector_client[name]
     if write:
         raise HTTPException(status_code=403, detail=f"{name} es de solo lectura desde el Explorador.")
+    if name != settings.mongo_db and _other_cluster(source):
+        return _client_for(source.read_uri)[name]
     return detector_client[name]
 
 
 async def _maybe_await(value):
     return await value if inspect.isawaitable(value) else value
-
-
-def cluster_name(uri: str | None) -> str:
-    """Nombre corto del clúster a partir de la URI, sin usuario ni contraseña."""
-    if not uri:
-        return "local"
-    match = re.search(r"@([^/?,]+)", uri) or re.search(r"//([^/?,@]+)", uri)
-    if not match:
-        return "desconocido"
-    host = match.group(1).split(":")[0]
-    return host.split(".")[0] if "." in host and not host.replace(".", "").isdigit() else host
 
 
 def is_admin(user: dict) -> bool:
@@ -117,7 +129,7 @@ def check_collection_name(name: str) -> str:
 
 def masked(database_name: str) -> bool:
     """Las bases que no son la del cliente se muestran con datos sensibles ocultos."""
-    return database_name != settings.source_db
+    return database_name != sources.active().database
 
 
 # ----------------------------------------------------------------------------
@@ -127,13 +139,13 @@ def masked(database_name: str) -> bool:
 
 @router.get("/status")
 async def explorer_status(current_user=Depends(get_current_user)):
-    uri = settings.explorer_mongo_uri or settings.source_mongo_uri or settings.mongo_uri
+    source = sources.active()
     connected = False
     ping_ms = None
     error = None
     try:
         started = time.perf_counter()
-        db = get_database(settings.source_db)
+        db = get_database(source.database)
         await asyncio.wait_for(_maybe_await(db.command("ping")), timeout=10)
         ping_ms = round((time.perf_counter() - started) * 1000)
         connected = True
@@ -144,8 +156,11 @@ async def explorer_status(current_user=Depends(get_current_user)):
         "connected": connected,
         "ping_ms": ping_ms,
         "error": error,
-        "cluster": cluster_name(uri),
-        "active_database": settings.source_db,
+        "cluster": source.cluster,
+        "active_database": source.database,
+        "source_id": source.id,
+        "source_name": source.name,
+        "source_origin": source.origin,
         "detector_database": settings.mongo_db,
         "write_configured": write_configured(),
         "can_write": write_configured() and is_admin(current_user),
@@ -173,28 +188,32 @@ async def _collections_of(name: str) -> dict:
 
 @router.get("/tree")
 async def explorer_tree(current_user=Depends(get_current_user)):
-    names = {settings.source_db, settings.mongo_db}
-    try:
-        listed = await asyncio.wait_for(
-            _maybe_await(detector_client.list_database_names(authorizedDatabases=True)), timeout=10
-        )
-        names |= set(listed)
-    except Exception:  # noqa: BLE001 - sin permiso para listar: se muestran las dos conocidas
-        pass
+    source = sources.active()
+    active_db = source.database
+    names = {active_db, settings.mongo_db}
+    listers = [detector_client]
+    if _other_cluster(source):
+        listers.append(_client_for(source.read_uri))
+    for lister in listers:
+        try:
+            listed = await asyncio.wait_for(
+                _maybe_await(lister.list_database_names(authorizedDatabases=True)), timeout=10
+            )
+            names |= set(listed)
+        except Exception:  # noqa: BLE001 - sin permiso para listar: se muestran las conocidas
+            pass
     names -= HIDDEN_DATABASES
 
-    ordered = [settings.source_db, settings.mongo_db] + sorted(
-        n for n in names if n not in (settings.source_db, settings.mongo_db)
+    ordered = [active_db, settings.mongo_db] + sorted(
+        n for n in names if n not in (active_db, settings.mongo_db)
     )
     databases = []
     for name in ordered:
         info = await _collections_of(name)
-        info["writable"] = name == settings.source_db and write_configured()
-        info["role"] = (
-            "cliente" if name == settings.source_db else "detector" if name == settings.mongo_db else "otra"
-        )
+        info["writable"] = name == active_db and write_configured()
+        info["role"] = "cliente" if name == active_db else "detector" if name == settings.mongo_db else "otra"
         databases.append(info)
-    return {"cluster": cluster_name(settings.explorer_mongo_uri or settings.source_mongo_uri or settings.mongo_uri), "databases": databases}
+    return {"cluster": source.cluster, "databases": databases}
 
 
 # ----------------------------------------------------------------------------
@@ -420,7 +439,7 @@ async def explorer_run(
     current_user=Depends(get_current_user),
 ):
     command = str(payload.get("command") or "")
-    database_name = check_database_name(str(payload.get("database") or settings.source_db))
+    database_name = check_database_name(str(payload.get("database") or sources.active().database))
     confirm = payload.get("confirm") is True
     username = current_user["username"]
 
@@ -435,10 +454,10 @@ async def explorer_run(
         reason = None
         if not is_admin(current_user):
             reason = "Tu rol de analista solo permite consultar. Las modificaciones las hace un administrador."
-        elif database_name != settings.source_db:
-            reason = f"{database_name} es de solo lectura. Solo se puede modificar {settings.source_db}."
+        elif database_name != sources.active().database:
+            reason = f"{database_name} es de solo lectura. Solo se puede modificar {sources.active().database}."
         elif not write_configured():
-            reason = "La escritura no está configurada en el servidor (falta EXPLORER_MONGO_URI)."
+            reason = no_write_reason(sources.active())
         if reason:
             await log_activity(
                 request,
@@ -448,7 +467,7 @@ async def explorer_run(
                 f"{target} · {parsed.method}() · {reason}",
                 role=current_user.get("role"),
             )
-            raise HTTPException(status_code=403 if "configurada" not in reason else 503, detail=reason)
+            raise HTTPException(status_code=503 if reason == no_write_reason(sources.active()) else 403, detail=reason)
 
     db = get_database(database_name, write=parsed.is_write)
 
