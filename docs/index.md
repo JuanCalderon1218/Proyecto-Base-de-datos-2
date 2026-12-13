@@ -27,6 +27,8 @@ Simulador ------------------------------- POST /events ----------------------+--
 
 La aplicación web, el backend y el **agente de monitoreo en vivo** se encuentran en Render: el agente se ejecuta en segundo plano dentro del servicio FastAPI y retoma los cambios pendientes con su *resume token* tras un reinicio ([Monitoreo en vivo](monitoreo.md)). Change Streams informa sobre INSERT, UPDATE y DELETE; READ y operaciones fallidas requieren instrumentación o eventos de prueba.
 
+Desde el **[Explorador de datos](explorador.md)** se consultan y modifican las bases de MongoDB Atlas como en un IDE, se elige qué base del cliente vigilar (incluso de otra cuenta de Atlas) y se ve en vivo cómo el detector reacciona.
+
 ## Componentes principales
 
 | Componente | Función |

@@ -15,13 +15,15 @@ Agente de monitoreo  ──POST /events + X-API-Key──►  Motor de detecció
 
 ## Cómo funciona
 
-- El agente (`backend/app/monitor/`) arranca junto con FastAPI **solo si**
-  existe la variable `SOURCE_MONGO_URI`. Sin ella, la aplicación funciona igual que antes.
+- El agente (`backend/app/monitor/`) arranca junto con FastAPI y vigila la
+  **base activa**: la elegida en el Explorador (*Cambiar base*) o, si no hay,
+  la de la variable `SOURCE_MONGO_URI`. Al activar otra base, cambia en caliente.
 - Escucha `INSERT`, `UPDATE`, `REPLACE` y `DELETE` con **MongoDB Change Streams**.
 - Agrupa los cambios en lotes: un `delete_many` de 550 documentos se envía como
   **un solo evento** con `records_affected = 550`, para que se active `MASS_DELETE`.
-- Guarda el *resume token* en la colección `monitor_state`: si el servicio se
-  reinicia o se suspende, **continúa donde se quedó** y no pierde cambios.
+- Guarda el *resume token* en la colección `monitor_state` (uno por base): si el
+  servicio se reinicia o se suspende, **continúa donde se quedó** y no pierde cambios.
+- Cada evento lleva la **base y el clúster** donde ocurrió el cambio.
 - El workflow *Mantener activo el monitoreo* consulta `/health` cada 10 minutos
   para que el plan Free de Render no suspenda el servicio.
 - `GET /monitor/status` (requiere JWT) muestra el estado; la extensión de
@@ -34,7 +36,13 @@ Agente de monitoreo  ──POST /events + X-API-Key──►  Motor de detecció
 2. En *Network Access* permite la conexión desde Render.
 3. Entrega la cadena de conexión de ese usuario por un medio seguro.
 
-## Qué configura el proveedor (en Render → Environment)
+## Qué configura el proveedor
+
+**Opción 1 — desde la web (recomendada):** en el Explorador de datos, *Cambiar base →
+Agregar base*, pegar la cadena, probar y activar. Detalle en
+[Explorador de datos](explorador.md).
+
+**Opción 2 — variables en Render → Environment** (base por defecto):
 
 | Variable | Ejemplo | Descripción |
 |---|---|---|
@@ -57,11 +65,12 @@ proceso corriendo en la computadora local.
 ## Limitaciones conocidas
 
 - Change Streams no informa **qué usuario** ejecutó un cambio. Se usa el campo
-  `user_id`/`username`/`actor` del documento cuando existe; en los `DELETE` se
-  usa `MONITOR_DEFAULT_USER`. Identificar al actor real requiere los registros
+  `user_id`/`username`/`actor` del documento cuando existe; si el cambio se hizo
+  desde el Explorador, se usa el usuario de la web; en otro caso se usa
+  `MONITOR_DEFAULT_USER`. Identificar al actor real requiere los registros
   de auditoría de MongoDB (planes de pago) o instrumentar la aplicación del cliente.
 - Las lecturas (`READ`) y las operaciones fallidas no generan cambios, por lo que
   no se observan con Change Streams.
 - Requiere MongoDB Atlas o un servidor con *replica set*.
-- El prototipo vigila **una** base de cliente. Un producto multi-cliente
-  necesitaría una conexión y una API Key por cliente, con sus datos separados.
+- Se vigila **una base activa a la vez**; se pueden guardar varias y cambiar
+  entre ellas desde la web. Vigilar varias en paralelo requeriría un agente por base.

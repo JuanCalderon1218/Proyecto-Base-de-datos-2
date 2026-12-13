@@ -43,6 +43,8 @@ COLLECTIONS = {
         ("user_id", "string", "Usuario de la base monitoreada que realizó la operación (no es una cuenta del sistema)"),
         ("operation", "string", "READ, INSERT, UPDATE o DELETE"),
         ("collection", "string", "Colección NoSQL afectada"),
+        ("database", "string/opcional", "Base del cliente donde ocurrió el cambio (la envía el agente)"),
+        ("cluster", "string/opcional", "Clúster de esa base, sin credenciales"),
         ("records_affected", "integer", "Cantidad de registros afectados"),
         ("success", "boolean", "Resultado de la operación"),
         ("timestamp", "datetime", "Fecha y hora del evento"),
@@ -60,6 +62,8 @@ COLLECTIONS = {
         ("user_id", "string", "Usuario asociado"),
         ("operation", "string", "Operación relacionada"),
         ("collection", "string", "Colección relacionada"),
+        ("database", "string/opcional", "Base del cliente; las alertas solo se agrupan dentro de la misma base"),
+        ("cluster", "string/opcional", "Clúster de esa base, sin credenciales"),
         ("records_affected", "integer", "Registros afectados"),
         ("types", "array", "Tipos de anomalía detectados"),
         ("signature", "string", "Firma utilizada para agrupar alertas"),
@@ -117,10 +121,24 @@ COLLECTIONS = {
         ("created_at", "datetime", "Momento de ejecución registrado en UTC"),
     ],
     "monitor_state": [
-        ("_id", "string", "Identificador fijo del estado: change_stream"),
+        ("_id", "string", "change_stream para la base del servidor o change_stream:<id> para cada base conectada"),
         ("resume_token", "object", "Último resume token procesado de MongoDB Change Streams"),
         ("counters", "object", "Contadores del agente (cambios, lotes enviados y fallidos, últimas fechas)"),
         ("updated_at", "datetime", "Fecha de la última actualización del token en UTC"),
+    ],
+    "data_sources": [
+        ("_id", "string", "Identificador src_XXXXXXXXXXXX de la base conectada"),
+        ("name", "string", "Nombre visible, por ejemplo «Tienda del cliente»"),
+        ("database", "string", "Base del cliente que se vigila"),
+        ("uri", "string", "Cadena de conexión cifrada (Fernet con clave derivada de SECRET_KEY); nunca se devuelve a la web"),
+        ("cluster", "string", "Clúster, sin usuario ni contraseña"),
+        ("username", "string", "Usuario de Atlas de la cadena"),
+        ("can_write", "boolean", "El usuario tiene permiso de escritura (el Explorador puede modificarla)"),
+        ("can_watch", "boolean", "El usuario puede abrir Change Streams (el agente puede vigilarla)"),
+        ("active", "boolean", "Base activa: la que vigila el agente y modifica el Explorador"),
+        ("created_by", "string", "Administrador que la agregó"),
+        ("created_at", "datetime", "Fecha de alta en UTC"),
+        ("last_check", "object", "Última prueba de conexión: resultado, fecha, ping y colecciones"),
     ],
     "usage_metrics": [
         ("_id", "string", "Identificador fijo del documento: global"),
@@ -215,7 +233,7 @@ def build_readme() -> str:
 - Backup: GitHub Actions.
 - Release y despliegue: GitHub Actions + Render.
 
-**Documentación:** generada desde el código y actualizada con las integraciones de noviembre de 2026.
+**Documentación:** generada desde el código y actualizada en diciembre de 2026 con el Explorador de datos y las bases conectadas.
 
 ## Problemática
 
@@ -263,7 +281,8 @@ flowchart LR
     CLIENTE[("Base del cliente<br/>MongoDB Atlas")] -->|Change Streams| AGENTE
     AGENTE -->|POST /events| API
     SIM["Simulador"] -->|POST /events| API
-    WEB["Dashboard web"] <-->|HTTPS + JWT| API
+    WEB["Dashboard web y<br/>Explorador de datos"] <-->|HTTPS + JWT| API
+    API -->|consultas y cambios<br/>en la base activa| CLIENTE
     API --> MOTOR
     MOTOR --> REG[("Detector<br/>MongoDB Atlas")]
     MOTOR -->|automática| DISCORD
@@ -301,7 +320,7 @@ MongoDB es una base documental y no aplica claves foráneas obligatorias como un
 
 ## Diagrama lógico de entidades
 
-Las relaciones son **lógicas**, basadas en los campos `username`, `event_id`, `alert_id` y `reviewed_by`. El campo `user_id` de `events` y `alerts` identifica al usuario de la **base monitoreada** (por ejemplo, `usuario01`), no a una cuenta del sistema. `monitor_state` y `usage_metrics` guardan el estado interno del agente y de las métricas, por eso no se relacionan con otras colecciones.
+Las relaciones son **lógicas**, basadas en los campos `username`, `event_id`, `alert_id` y `reviewed_by`. El campo `user_id` de `events` y `alerts` identifica al usuario de la **base monitoreada** (por ejemplo, `usuario01`), no a una cuenta del sistema. `usage_metrics` guarda el estado interno de las métricas; `monitor_state` guarda un *resume token* por cada base vigilada y `data_sources` las bases del cliente agregadas desde la web.
 
 ```mermaid
 erDiagram
@@ -311,6 +330,8 @@ erDiagram
     USERS ||--o{{ ALERTS : "revisa (reviewed_by)"
     EVENTS ||--o| ALERTS : "puede originar"
     ALERTS ||--o{{ INTEGRATION_HISTORY : "notifica"
+    USERS ||--o{{ DATA_SOURCES : "agrega (created_by)"
+    DATA_SOURCES ||--o| MONITOR_STATE : "guarda su resume token"
 
     USERS {{
         ObjectId _id
@@ -359,6 +380,7 @@ erDiagram
         string user_id "usuario de la base monitoreada"
         string operation
         string collection
+        string database
         int records_affected
         boolean success
         datetime timestamp
@@ -374,6 +396,7 @@ erDiagram
         string event_id
         string latest_event_id
         string user_id
+        string database
         string severity
         int score
         string status
@@ -391,6 +414,17 @@ erDiagram
         string status
         string executed_by
         datetime created_at
+    }}
+
+    DATA_SOURCES {{
+        string _id
+        string name
+        string database
+        string uri "cifrada"
+        string cluster
+        boolean can_write
+        boolean active
+        string created_by
     }}
 
     MONITOR_STATE {{
@@ -427,7 +461,10 @@ flowchart TB
     DETECTION[Motor de Detección]
     ALERTS[Servicio de Alertas]
     MONITOR[Agente de monitoreo en vivo]
+    EXPLORER[Explorador de datos]
+    SOURCES[Bases conectadas]
     DB[(MongoDB Atlas)]
+    CLIENTDB[(Base activa del cliente)]
     SIM[Simulador]
 
     subgraph INTEG["Integraciones (3)"]
@@ -441,6 +478,11 @@ flowchart TB
     ROUTES --> AUTH
     SIM --> ROUTES
     MONITOR --> ROUTES
+    UI --> EXPLORER
+    EXPLORER -->|consultas y cambios| CLIENTDB
+    SOURCES -->|elige la base| MONITOR
+    SOURCES -->|elige la base| EXPLORER
+    CLIENTDB -->|Change Streams| MONITOR
     ROUTES --> DETECTION
     DETECTION --> ALERTS
     ALERTS --> DISCORD
@@ -458,7 +500,8 @@ flowchart LR
     DEV[VS Code con la extensión] -->|HTTPS + JWT / API Key| RENDER
     SIMPC[PC con simulador] -->|HTTPS + API Key| RENDER
     RENDER -->|TLS| ATLAS[(MongoDB Atlas)]
-    CLIENTE[(Base del cliente en Atlas)] -->|Change Streams, solo lectura| RENDER
+    CLIENTE[(Base del cliente en Atlas)] -->|Change Streams| RENDER
+    RENDER -->|Explorador: readWrite solo en la base activa| CLIENTE
     RENDER -->|Webhook| DISCORD[Discord]
     RENDER -->|API REST| ISSUES[GitHub Issues]
 
@@ -468,6 +511,25 @@ flowchart LR
     ACTIONS -->|Backup seguro| ATLAS
     ACTIONS --> PAGES[GitHub Pages]
 ```
+
+## Explorador de datos y bases conectadas
+
+La página **Explorador de datos** (`/explorer-page`) trabaja directamente sobre MongoDB Atlas, como un IDE, y muestra en vivo cómo reacciona el detector.
+
+| Función | Detalle |
+|---|---|
+| Conexión siempre visible | Clúster, base activa, permiso (lectura o escritura), rol y ping. |
+| Árbol del clúster | La base activa del cliente con **escritura**; la base del detector y las demás en **solo lectura**, con contraseñas, sesiones y tokens ocultos. |
+| Consola | Sintaxis de mongosh (`find`, `countDocuments`, `aggregate`, `insertMany`, `updateMany`, `deleteMany`, `createCollection`, …). Bloquea `$where`, `$function`, `$out`/`$merge` hacia otra base y nombres `system.*`. |
+| Confirmación | Los borrados y cambios masivos piden confirmación indicando cuántos documentos afectan; límite configurable con `EXPLORER_MAX_DOCUMENTS`. |
+| Documentos, índices e historial | Tabla o JSON con paginación, edición e inserción por documento, índices (TTL, únicos, parciales) e historial de comandos. |
+| «Lo que vio el detector» | Change Stream → lote → reglas → alerta → Discord/GitHub, siguiendo la operación recién ejecutada. |
+| Autoría real | Las alertas causadas desde el Explorador se firman con el usuario de la web, no con `usuario_monitor`. |
+| Roles | El **analista** solo consulta; el **administrador** también modifica, solo en la base activa. Cada cambio e intento rechazado queda en la bitácora. |
+
+**Bases conectadas.** Desde el botón *Cambiar base* el administrador agrega bases de cualquier cuenta de Atlas (nombre, cadena y base), prueba la conexión —que informa lectura, escritura y vigilancia— y marca una como **activa**. El agente pasa a vigilarla en caliente, sin reiniciar el servicio, y cada base conserva su propio *resume token*. Las cadenas se guardan **cifradas** en `data_sources` y nunca se vuelven a mostrar. Si no hay ninguna activa, se usa la configuración del servidor (`SOURCE_MONGO_URI`, `SOURCE_DB` y `EXPLORER_MONGO_URI`).
+
+Los eventos y alertas guardan la **base y el clúster** donde ocurrió el cambio: Eventos y Alertas se pueden filtrar por base, y los avisos de Discord y GitHub la indican.
 
 ## Reglas de detección implementadas
 
