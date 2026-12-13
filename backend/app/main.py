@@ -146,6 +146,24 @@ app = FastAPI(
 )
 
 
+FRONTEND_TYPES = ("text/html", "text/css", "javascript")
+
+
+@app.middleware("http")
+async def revalidate_frontend(request, call_next):
+    """El navegador comprueba siempre si hay una versión nueva de la web.
+
+    Sin esto, tras una actualización el navegador puede mezclar la página nueva
+    con estilos o scripts antiguos guardados. Con ``no-cache`` vuelve a preguntar
+    al servidor y, si el archivo no cambió, recibe un 304 sin descargarlo.
+    """
+    response = await call_next(request)
+    content_type = response.headers.get("content-type", "")
+    if "cache-control" not in response.headers and any(kind in content_type for kind in FRONTEND_TYPES):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.middleware("http")
 async def telemetry_middleware(
     request,
