@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     monitor_batch_max_seconds: float = 10.0
     monitor_event_api_url: str | None = None
 
+    # Explorador de datos: conexión con permiso de escritura SOLO sobre SOURCE_DB.
+    # Sin este valor el Explorador funciona en solo lectura.
+    explorer_mongo_uri: str | None = None
+    explorer_max_documents: int = 20000
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

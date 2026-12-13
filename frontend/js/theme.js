@@ -227,6 +227,7 @@
         { title: "Monitoreo", items: [
             ["/dashboard", "Dashboard"],
             ["/monitor-page", "Monitoreo en vivo"],
+            ["/explorer-page", "Explorador de datos"],
             ["/events-page", "Eventos"],
             ["/alerts-page", "Alertas"],
         ] },

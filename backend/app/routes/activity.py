@@ -24,6 +24,7 @@ LOCAL_TZ = timezone(timedelta(hours=BUSINESS_UTC_OFFSET))
 PAGE_NAMES = {
     "/dashboard": "Dashboard",
     "/monitor-page": "Monitoreo en vivo",
+    "/explorer-page": "Explorador de datos",
     "/events-page": "Eventos",
     "/alerts-page": "Alertas",
     "/statistics-page": "Estadísticas",

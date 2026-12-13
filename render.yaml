@@ -39,3 +39,6 @@ services:
 
       - key: PUBLIC_BASE_URL
         value: https://detector-anomalias-nosql.onrender.com
+
+      - key: EXPLORER_MONGO_URI
+        sync: false

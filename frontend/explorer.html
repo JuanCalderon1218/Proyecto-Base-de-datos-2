@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorador de datos | Detector NoSQL</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <link rel="stylesheet" href="/static/css/theme.css">
+</head>
+<body>
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">DA</div>
+            <div><strong>Detector</strong><small>NoSQL Monitor</small></div>
+        </div>
+        <nav class="sidebar-nav" aria-label="Menú principal"></nav>
+        <button onclick="logout()" class="logout-button">Cerrar sesión</button>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <h1>Explorador de datos</h1>
+                <p>Trabaja sobre MongoDB Atlas; el detector vigila cada operación</p>
+            </div>
+            <div class="user-box">
+                <span id="currentUsername">Usuario</span>
+                <small id="currentRole"></small>
+            </div>
+        </header>
+
+        <section class="ex-conn" aria-live="polite">
+            <span id="exDot" class="ex-dot"></span>
+            <span id="exConnText">Conectando con MongoDB Atlas…</span>
+            <span class="ex-sep"></span>
+            <span>Clúster <b id="exCluster" class="ex-mono">—</b></span>
+            <span class="ex-sep"></span>
+            <span>Base activa <b id="exActiveDb" class="ex-mono">—</b></span>
+            <span id="exPermission" class="ex-pill ex-pill-read">—</span>
+            <span class="ex-sep"></span>
+            <span>Tu rol <b id="exRole">—</b></span>
+            <span id="exPing" class="ex-mono ex-ping"></span>
+        </section>
+
+        <div class="ex-grid">
+            <section class="info-card ex-tree-card">
+                <div class="ex-card-head">
+                    <h2>Clúster</h2>
+                    <button id="exRefreshTree" class="ex-icon-button" type="button" title="Actualizar">↻</button>
+                </div>
+                <div id="exTree" class="ex-tree"><p class="ex-muted">Cargando bases…</p></div>
+            </section>
+
+            <section class="info-card ex-work">
+                <div class="ex-target">
+                    <span class="ex-muted">Colección seleccionada</span>
+                    <b id="exTarget" class="ex-mono">—</b>
+                </div>
+                <div class="ex-tabs" role="tablist">
+                    <button class="ex-tab active" data-tab="console" role="tab" type="button">Consola</button>
+                    <button class="ex-tab" data-tab="documents" role="tab" type="button">Documentos</button>
+                    <button class="ex-tab" data-tab="indexes" role="tab" type="button">Índices</button>
+                    <button class="ex-tab" data-tab="history" role="tab" type="button">Historial</button>
+                </div>
+
+                <!-- CONSOLA -->
+                <div class="ex-panel" data-panel="console">
+                    <div class="ex-editor">
+                        <pre id="exLines" class="ex-lines" aria-hidden="true">1</pre>
+                        <textarea id="exCommand" spellcheck="false" autocomplete="off" aria-label="Comando de MongoDB"
+                                  placeholder="db.coleccion.find({ })"></textarea>
+                    </div>
+                    <div class="ex-snippets" id="exSnippets">
+                        <button type="button" data-snippet="find">find</button>
+                        <button type="button" data-snippet="count">countDocuments</button>
+                        <button type="button" data-snippet="insertMany">insertMany</button>
+                        <button type="button" data-snippet="updateMany">updateMany</button>
+                        <button type="button" data-snippet="deleteMany">deleteMany</button>
+                        <button type="button" data-snippet="aggregate">aggregate</button>
+                        <button type="button" class="ex-demo" data-snippet="demoGenerate">Demo: generar 1000</button>
+                        <button type="button" class="ex-demo" data-snippet="demoDelete">Demo: borrado masivo</button>
+                    </div>
+                    <div class="ex-run-row">
+                        <small id="exRunHint" class="ex-muted">Ctrl + Enter para ejecutar</small>
+                        <button id="exRun" class="primary-button ex-run-button" type="button">Ejecutar</button>
+                    </div>
+                    <div id="exConfirm" class="ex-confirm" hidden>
+                        <span class="ex-warn-icon" aria-hidden="true">!</span>
+                        <span id="exConfirmText"></span>
+                        <div class="ex-confirm-actions">
+                            <button id="exConfirmCancel" class="secondary-button" type="button">Cancelar</button>
+                            <button id="exConfirmGo" class="primary-button ex-danger" type="button">Confirmar</button>
+                        </div>
+                    </div>
+                    <div id="exError" class="ex-error" hidden></div>
+                    <div id="exResult" class="ex-result" hidden>
+                        <div class="ex-result-head">
+                            <span id="exSummary" class="ex-mono"></span>
+                            <div class="ex-seg">
+                                <button type="button" data-view="table" class="active">Tabla</button>
+                                <button type="button" data-view="json">JSON</button>
+                            </div>
+                        </div>
+                        <div id="exResultBody" class="ex-result-body"></div>
+                    </div>
+                </div>
+
+                <!-- DOCUMENTOS -->
+                <div class="ex-panel" data-panel="documents" hidden>
+                    <div class="ex-filter-row">
+                        <input id="exFilter" class="ex-input ex-mono" placeholder='Filtro, por ejemplo { "demo": true }' spellcheck="false">
+                        <button id="exFind" class="secondary-button" type="button">Buscar</button>
+                        <button id="exInsertOne" class="secondary-button ex-write-only" type="button">+ Insertar</button>
+                    </div>
+                    <div id="exDocsError" class="ex-error" hidden></div>
+                    <div id="exDocs" class="ex-result-body"></div>
+                    <div class="ex-pager">
+                        <span id="exDocsInfo" class="ex-muted"></span>
+                        <div>
+                            <button id="exPrev" class="secondary-button" type="button">‹ Anterior</button>
+                            <button id="exNext" class="secondary-button" type="button">Siguiente ›</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ÍNDICES -->
+                <div class="ex-panel" data-panel="indexes" hidden>
+                    <div id="exIndexes" class="ex-result-body"></div>
+                </div>
+
+                <!-- HISTORIAL -->
+                <div class="ex-panel" data-panel="history" hidden>
+                    <p class="ex-muted">Tus últimos comandos en este navegador. Haz clic en uno para cargarlo en la consola.</p>
+                    <ul id="exHistory" class="ex-history"></ul>
+                </div>
+            </section>
+
+            <section class="info-card ex-live">
+                <h2>Lo que vio el detector</h2>
+                <p class="ex-muted" id="exLiveHint">Ejecuta una escritura en la base del cliente y aquí verás cómo la detecta el sistema.</p>
+                <div id="exPipeline" class="ex-pipeline"></div>
+                <div class="ex-mini">
+                    <div><span>Cambios vistos</span><b id="exChanges">—</b></div>
+                    <div><span>Lotes enviados</span><b id="exBatches">—</b></div>
+                    <div><span>Alertas nuevas</span><b id="exAlertsCount">0</b></div>
+                </div>
+                <p class="ex-muted ex-small" id="exMonitorNote"></p>
+            </section>
+        </div>
+    </main>
+</div>
+
+<div id="exEditModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div>
+                <h2 id="exEditTitle">Editar documento</h2>
+                <small id="exEditSub" class="ex-mono"></small>
+            </div>
+            <button id="exEditClose" class="modal-close" type="button">×</button>
+        </div>
+        <textarea id="exEditText" class="ex-edit-text ex-mono" spellcheck="false"></textarea>
+        <div id="exEditError" class="ex-error" hidden></div>
+        <div class="ex-modal-actions">
+            <button id="exEditCancel" class="secondary-button" type="button">Cancelar</button>
+            <button id="exEditSave" class="primary-button" type="button">Guardar en Atlas</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/explorer.js"></script>
+</body>
+</html>

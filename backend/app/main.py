@@ -38,6 +38,7 @@ from backend.app.routes.alerts import router as alerts_router
 from backend.app.routes.activity import router as activity_router
 from backend.app.routes.google_auth import router as google_auth_router
 from backend.app.routes.reactivation import router as reactivation_router
+from backend.app.routes.explorer import router as explorer_router
 from backend.app.services.audit import ensure_activity_indexes
 from backend.app.routes.integrations import (
     router as integrations_router,
@@ -207,6 +208,7 @@ app.mount(
 )
 
 app.include_router(analysis_router)
+app.include_router(explorer_router)
 app.include_router(users_router)
 app.include_router(auth_router)
 app.include_router(statistics_router)
@@ -340,6 +342,11 @@ async def usage_page():
         FRONTEND_DIR
         / "usage.html"
     )
+
+
+@app.get("/explorer-page", include_in_schema=False)
+async def explorer_page():
+    return FileResponse(FRONTEND_DIR / "explorer.html")
 
 
 @app.get("/monitor-page", include_in_schema=False)

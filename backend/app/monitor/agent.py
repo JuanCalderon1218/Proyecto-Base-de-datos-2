@@ -23,6 +23,7 @@ import httpx
 from pymongo import AsyncMongoClient
 from pymongo.errors import OperationFailure, PyMongoError
 
+from backend.app.monitor import attribution
 from backend.app.monitor.batching import (
     WATCHED_OPERATION_TYPES,
     BatchAccumulator,
@@ -169,6 +170,11 @@ class MongoMonitor:
 
     async def _flush(self, api: httpx.AsyncClient, force: bool = False) -> None:
         for event in self.accumulator.pop_ready(time.monotonic(), force=force):
+            if event.get("user_id") == self.accumulator.default_user:
+                # Si el cambio salió del Explorador de datos, se firma con quien lo ejecutó.
+                actor = attribution.who_did(event["collection"], event["operation"])
+                if actor:
+                    event["user_id"] = actor
             await self._send(api, event)
 
     # ------------------------------------------------------------------
