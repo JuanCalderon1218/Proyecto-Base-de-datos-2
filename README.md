@@ -380,6 +380,8 @@ classDiagram
         +user_id
         +operation
         +collection
+        +database
+        +cluster
         +records_affected
         +success
         +timestamp
