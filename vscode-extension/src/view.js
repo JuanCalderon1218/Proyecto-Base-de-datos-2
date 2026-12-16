@@ -25,6 +25,11 @@ function htmlForWebview(webview, extensionUri) {
  <div class="stat"><small>Alertas totales</small><strong id="alTotal">—</strong></div>
  <div class="stat"><small>Críticas</small><strong id="alCritical">—</strong></div>
 </section>
+<section class="filterbar">
+ <label for="dbFilter">Base de datos</label>
+ <select id="dbFilter" disabled><option value="">Todas las bases</option></select>
+ <span id="filterInfo" class="muted">Inicia sesión para filtrar por base.</span>
+</section>
 <div class="layout">
  <main>
   <section class="panel"><div class="section-head"><h2>Enviar evento de prueba</h2><span class="pill">Simulado: no modifica documentos reales</span></div>
@@ -41,11 +46,12 @@ function htmlForWebview(webview, extensionUri) {
    </form>
    <div id="lastResult" class="result" hidden><h3>Respuesta de FastAPI</h3><pre id="resultText"></pre></div>
   </section>
-  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona una alerta para ver el detalle y cambiar su estado</span></div><div id="alertDetails" class="alert-detail" hidden></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="6">Inicia sesión para consultar alertas.</td></tr></tbody></table></div></section>
-  <section class="panel"><div class="section-head"><h2>Últimos eventos</h2><span>Registrados por la API</span></div><div class="table-scroll"><table><thead><tr><th>Evento</th><th>Operación</th><th>Registros</th><th>Usuario</th><th>Score</th><th>Estado</th></tr></thead><tbody id="eventsBody"><tr><td colspan="6">Inicia sesión para consultar eventos.</td></tr></tbody></table></div></section>
+  <section class="panel"><div class="section-head"><h2>Últimas alertas</h2><span>Selecciona una alerta para ver el detalle y cambiar su estado</span></div><div id="alertDetails" class="alert-detail" hidden></div><div class="table-scroll"><table><thead><tr><th>Alerta</th><th>Base</th><th>Usuario</th><th>Regla</th><th>Score</th><th>Severidad</th><th>Estado</th></tr></thead><tbody id="alertsBody"><tr><td colspan="7">Inicia sesión para consultar alertas.</td></tr></tbody></table></div></section>
+  <section class="panel"><div class="section-head"><h2>Últimos eventos</h2><span>Registrados por la API</span></div><div class="table-scroll"><table><thead><tr><th>Evento</th><th>Base</th><th>Operación</th><th>Registros</th><th>Usuario</th><th>Score</th><th>Estado</th></tr></thead><tbody id="eventsBody"><tr><td colspan="7">Inicia sesión para consultar eventos.</td></tr></tbody></table></div></section>
  </main>
  <aside>
   <section class="panel"><h2>Monitoreo en vivo</h2><div class="integration"><span id="liveDot" class="dot off"></span><div><b id="liveState">Inicia sesión para consultar el estado.</b><p id="liveDetail">El agente vigila la base del cliente con MongoDB Change Streams y envía los cambios al detector.</p></div></div><ul class="history" id="liveStats"></ul></section>
+  <section class="panel"><div class="section-head"><h2>Bases conectadas</h2><span id="sourcesRole"></span></div><ul class="sources" id="sourcesList"><li class="muted">Inicia sesión para ver las bases.</li></ul><div class="buttons-col" id="sourcesActions" hidden><button id="switchDatabase">Cambiar base vigilada</button><button id="addSource">Agregar base en la web ↗</button></div></section>
   <section class="panel"><h2>Integraciones automáticas</h2><div class="integration"><span class="dot green"></span><div><b>Discord</b><p>Notifica cuando se crea una alerta.</p></div></div><div class="integration"><span class="dot violet"></span><div><b>GitHub Issues</b><p>Registra incidencias HIGH y CRITICAL.</p></div></div><div class="buttons-col"><button id="issues">Abrir GitHub Issues ↗</button><button id="dashboard">Abrir dashboard web ↗</button></div></section>
   <section class="panel"><h2>Historial de integraciones</h2><ul class="history" id="historyList"><li>Inicia sesión para consultar el historial.</li></ul></section>
   <section class="panel"><h2>¿Qué demuestra?</h2><p>VS Code se conecta a la API real de tu proyecto. Un evento simulado se evalúa con el motor existente, recibe Score y puede activar Discord y GitHub sin cambiar datos de MongoDB.</p><p class="muted">La lectura de alertas requiere JWT. El envío de eventos utiliza X-API-Key.</p></section>

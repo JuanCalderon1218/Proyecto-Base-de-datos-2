@@ -11,12 +11,15 @@
     tr.appendChild(cell); return cell;
   };
   const empty = (id, text, columns) => { const tbody=$(id); tbody.replaceChildren(); const tr=document.createElement('tr'); const cell=td(tr,text); cell.colSpan=columns; tbody.appendChild(tr); };
+  const dbLabel = v => !v || v==='-' ? '—' : String(v);
+  const dbCell = (tr, v) => td(tr, dbLabel(v), 'db'+(!v||v==='-'?' none':''));
+  let currentFilter='';
   function renderAlerts(rows) {
     const b=$('alertsBody'); b.replaceChildren();
-    if (!rows?.length) { empty('alertsBody','No hay alertas para mostrar.',6); return; }
+    if (!rows?.length) { empty('alertsBody',currentFilter?'No hay alertas en '+dbLabel(currentFilter)+'.':'No hay alertas para mostrar.',7); return; }
     for(const a of rows.slice(0,25)) {
       const tr=document.createElement('tr'); tr.className='clickable';
-      td(tr,a.alert_id); td(tr,a.user_id); td(tr,(a.types||[]).join(' + ')||a.signature||a.operation); td(tr,a.score);
+      td(tr,a.alert_id); dbCell(tr,a.database); td(tr,a.user_id); td(tr,(a.types||[]).join(' + ')||a.signature||a.operation); td(tr,a.score);
       td(tr,(a.severity||'').toUpperCase(),'sev '+String(a.severity||'').toLowerCase()); td(tr,statusWithSource(a.status,a.status_source),'st '+String(a.status||''));
       tr.dataset.id=a.alert_id;tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label','Ver detalle de '+a.alert_id);
       const open=()=>{selectRow(a.alert_id);send('alertDetails',{id:a.alert_id});};
@@ -49,7 +52,7 @@
     head.appendChild(close); box.appendChild(head);
     const fmt=fmtDate;
     const grid=el('dl',null,'ad-grid');
-    for(const [k,v] of [['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',statusWithSource(d.status,d.status_source)],['Cambiado por',d.reviewed_by],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.updated_at||d.created_at)]]){
+    for(const [k,v] of [['Base',dbLabel(d.database)],['Clúster',d.cluster],['Usuario',d.user_id],['Operación',d.operation],['Colección',d.collection],['Registros afectados',d.records_affected],['Estado',statusWithSource(d.status,d.status_source)],['Cambiado por',d.reviewed_by],['Ocurrencias',d.occurrence_count??1],['Creada',fmt(d.created_at)],['Última vez',fmt(d.updated_at||d.created_at)]]){
       grid.appendChild(el('dt',k)); grid.appendChild(el('dd',v==null||v===''?'—':v));
     }
     box.appendChild(grid);
@@ -113,9 +116,9 @@
   }
   function renderEvents(rows) {
     const b=$('eventsBody');b.replaceChildren();
-    if(!rows?.length){empty('eventsBody','No hay eventos para mostrar.',6);return;}
+    if(!rows?.length){empty('eventsBody',currentFilter?'No hay eventos en '+dbLabel(currentFilter)+'.':'No hay eventos para mostrar.',7);return;}
     for(const e of rows.slice(0,25)) {
-      const tr=document.createElement('tr');td(tr,e.event_id);td(tr,e.operation);td(tr,e.records_affected);td(tr,e.user_id);td(tr,e.anomaly_score);
+      const tr=document.createElement('tr');td(tr,e.event_id);dbCell(tr,e.database);td(tr,e.operation);td(tr,e.records_affected);td(tr,e.user_id);td(tr,e.anomaly_score);
       td(tr,e.is_anomalous?'Anómalo':'Normal',e.is_anomalous?'sev high':'');b.appendChild(tr);
     }
   }
@@ -140,6 +143,39 @@
     const rows=[['Base vigilada',m.database],['Colecciones',(m.collections||[]).join(', ')],['Cambios detectados',m.changes_seen],['Lotes enviados al detector',m.batches_sent],['Último cambio',fmt(m.last_change_at)]];
     for(const [k,v] of rows){const li=document.createElement('li');li.textContent=k;const sm=document.createElement('small');sm.textContent=String(v==null?'—':v);li.appendChild(sm);stats.appendChild(li);}
   }
+  function renderFilter(info, filter) {
+    currentFilter=filter||'';
+    const sel=$('dbFilter'); sel.replaceChildren();
+    const add=(value,text)=>{const o=document.createElement('option');o.value=value;o.textContent=text;sel.appendChild(o);};
+    add('','Todas las bases');
+    const names=Array.isArray(info?.databases)?info.databases:[];
+    for(const n of names) add(n,n);
+    if(info?.has_unknown) add('-','Sin base registrada (—)');
+    if(currentFilter&&![...sel.options].some(o=>o.value===currentFilter)) add(currentFilter,dbLabel(currentFilter));
+    sel.value=currentFilter; sel.disabled=!info;
+    setText('filterInfo',!info?'Inicia sesión para filtrar por base.':(currentFilter?'Mostrando solo '+dbLabel(currentFilter)+'.':'Mostrando todas las bases.'));
+  }
+  function renderSources(data, active) {
+    const list=$('sourcesList'); list.replaceChildren();
+    const rows=Array.isArray(data?.sources)?data.sources:[];
+    const manage=!!data?.can_manage;
+    $('sourcesActions').hidden=!manage;
+    setText('sourcesRole',data?(manage?'Administrador':'Solo consulta'):'');
+    if(!rows.length){list.appendChild(el('li',data?'No hay bases conectadas.':'Inicia sesión para ver las bases.','muted'));return;}
+    for(const s of rows){
+      const li=el('li');
+      li.appendChild(el('span',s.active?'●':(s.ok===false?'●':'○'),'dot-txt'));
+      li.firstChild.style.color=s.active?'#53cba5':(s.ok===false?'#ff7a86':'var(--muted)');
+      const box=el('div');box.appendChild(el('b',s.name||s.database));
+      box.appendChild(el('small',[s.active?'Vigilada ahora':null,s.can_write?'lectura y escritura':'solo lectura',s.origin==='servidor'?'Render':null,s.ok===false?'no responde':null].filter(Boolean).join(' · ')));
+      li.appendChild(box);
+      if(manage&&!s.active){const b=el('button','Vigilar');b.addEventListener('click',()=>send('switchDatabase',{id:s.id}));li.appendChild(b);}
+      list.appendChild(li);
+    }
+  }
+  $('dbFilter').addEventListener('change',ev=>send('filter',{database:ev.target.value}));
+  $('switchDatabase').addEventListener('click',()=>send('switchDatabase'));
+  $('addSource').addEventListener('click',()=>send('addSource'));
   const commands = {refresh:'refresh',health:'health',configure:'configure',key:'key',login:'login',googleLogin:'googleLogin',logout:'logout',issues:'issues',dashboard:'dashboard'};
   for (const [id,action] of Object.entries(commands)) $(id).addEventListener('click',()=>send(action));
   for(const b of document.querySelectorAll('[data-preset]')) b.addEventListener('click',()=>send('preset',{kind:b.dataset.preset}));
@@ -158,8 +194,8 @@
     if(msg.type==='data'){
       setText('evTotal',msg.summary?.events?.total);setText('evAnom',msg.summary?.events?.anomalous);
       setText('alTotal',msg.summary?.alerts?.total);setText('alCritical',msg.summary?.alerts?.critical);
-      renderAlerts(msg.alerts);renderEvents(msg.events);renderHistory(msg.history);renderMonitor(msg.monitor);
-      notice('Datos actualizados desde FastAPI. Sesión autenticada.','success');
+      renderFilter(msg.databases,msg.filter);renderSources(msg.sources,msg.activeDatabase);renderAlerts(msg.alerts);renderEvents(msg.events);renderHistory(msg.history);renderMonitor(msg.monitor);
+      if(msg.summary) notice('Datos actualizados desde FastAPI. Sesión autenticada.','success');
     }
     if(msg.type==='result'){
       const e=msg.event||{}; const a=e.analysis||{};

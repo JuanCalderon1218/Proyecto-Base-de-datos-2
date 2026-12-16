@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {DEFAULT_URL,normalizeBaseUrl,validateEvent,validateJustification,statusText,preset,apiRequest}=require('../src/api');
+const {DEFAULT_URL,normalizeBaseUrl,validateEvent,validateJustification,statusText,preset,apiRequest,validateDatabaseName,databaseLabel,withQuery,autoRefreshMs,alertsToNotify,extractCommand,validateCommand}=require('../src/api');
 
 test('Default API is the production Render base',()=>assert.equal(normalizeBaseUrl(DEFAULT_URL),'https://detector-anomalias-nosql.onrender.com'));
 test('allow local HTTP for dev, not insecure remote',()=>{
@@ -58,4 +58,36 @@ test('status shows where it was changed',()=>{
  assert.equal(statusText('resolved','web'),'Resuelta · Web');
  assert.equal(statusText('pending','vscode'),'Pendiente');
  assert.equal(statusText('reviewed'),'Revisada');
+});
+
+
+test('database names and labels follow the server rules',()=>{
+ assert.equal(validateDatabaseName('tienda_demo'),'tienda_demo');
+ assert.equal(validateDatabaseName('-'),'-');
+ assert.throws(()=>validateDatabaseName('a/b'),/no válido/);
+ assert.equal(databaseLabel(null),'—');assert.equal(databaseLabel('-'),'—');assert.equal(databaseLabel('x'),'x');
+ assert.equal(withQuery('/alerts',{limit:25,database:'',status:undefined}),'/alerts?limit=25');
+ assert.equal(withQuery('/explorer/documents',{collection:'a b.c'}),'/explorer/documents?collection=a+b.c');
+});
+test('auto refresh interval is clamped and can be turned off',()=>{
+ assert.equal(autoRefreshMs(0),0);assert.equal(autoRefreshMs(-5),0);assert.equal(autoRefreshMs('x'),0);
+ assert.equal(autoRefreshMs(5),30000);assert.equal(autoRefreshMs(60),60000);assert.equal(autoRefreshMs(99999),3600000);
+});
+test('only unseen pending alerts at or above the severity are notified',()=>{
+ const rows=[{alert_id:'A',severity:'critical',status:'pending'},{alert_id:'B',severity:'medium',status:'pending'},
+  {alert_id:'C',severity:'high',status:'reviewed'},{alert_id:'D',severity:'high',status:'pending'}];
+ assert.deepEqual(alertsToNotify(rows,new Set(['D']),'high').map(a=>a.alert_id),['A']);
+ assert.deepEqual(alertsToNotify(rows,new Set(),'medium').map(a=>a.alert_id),['A','B','D']);
+});
+test('the query under the cursor is taken from its block',()=>{
+ const text='// a\ndb.a.find()\n\ndb.b.updateMany(\n  {x:1},\n  {$set:{y:2}})\n';
+ assert.equal(extractCommand(text,4),'db.b.updateMany(\n  {x:1},\n  {$set:{y:2}})');
+ assert.equal(extractCommand(text,2),'');
+ assert.equal(validateCommand('// a\ndb.a.find()'),'db.a.find()');
+ assert.throws(()=>validateCommand('rm -rf /'),/db\./);
+ assert.throws(()=>validateCommand('  '),/Selecciona/);
+});
+test('confirmation requests keep their message and code',async()=>{
+ const mock=async()=>({ok:false,status:409,text:async()=>JSON.stringify({detail:{code:'confirm_required',message:'Esta operación borrará 3 documento(s).'}})});
+ await assert.rejects(apiRequest(DEFAULT_URL,'/explorer/run',{method:'POST',body:{},fetchImpl:mock}),e=>e.code==='confirm_required'&&e.message==='Esta operación borrará 3 documento(s).');
 });

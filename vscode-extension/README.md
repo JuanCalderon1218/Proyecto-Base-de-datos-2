@@ -10,6 +10,10 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 
 
 - Panel integrado y botón propio en la barra lateral.
+- **Alertas y eventos por base de datos**: columna «Base», filtro por base (`GET /events/databases`) y alertas agrupadas por base en la barra lateral.
+- **Bases conectadas** (`GET /sources`): ver qué base se vigila. Los administradores pueden cambiarla (`POST /sources/{id}/activate`) y probar su conexión (`POST /sources/{id}/test`).
+- **Explorador de datos** (`/explorer/tree`, `/explorer/documents`, `/explorer/indexes`, `POST /explorer/run`): ver colecciones, documentos e índices, y ejecutar consultas desde un archivo `.mongodb.js` con `Ctrl+Enter`.
+- **Avisos en vivo**: actualización automática, notificación de alertas pendientes nuevas, contador en el ícono y base vigilada en la barra de estado.
 - Indicador **Monitoreo en vivo** (`GET /monitor/status`): muestra si el agente en la nube vigila la base del cliente, los cambios detectados y los lotes enviados.
 - Comprobar `/health` y cambiar el destino entre Render y localhost.
 - Iniciar sesión **con Google** (se abre el navegador y vuelve a VS Code) o con usuario y contraseña (JWT), y consultar `GET /dashboard/summary`, `/alerts`, `/events` e `/integrations/history`.
@@ -35,7 +39,7 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 ## Instalación rápida
 
 1. En VS Code: **Extensiones** (`Ctrl+Shift+X`) → menú `...` → **Install from VSIX...**.
-2. Seleccionar `NoSQL_Anomaly_Monitor-1.1.3.vsix` y recargar VS Code si se solicita.
+2. Seleccionar `NoSQL_Anomaly_Monitor-1.2.0.vsix` y recargar VS Code si se solicita.
 3. En la barra lateral abrir el icono **NoSQL Monitor** → **Abrir panel completo**.
 4. Pulsa **Comprobar API**. La URL predeterminada es `https://detector-anomalias-nosql.onrender.com`.
 5. Pulsa **API Key** e ingresa el `EVENT_API_KEY` de Render (no el JWT; no publicarlo).
@@ -43,6 +47,9 @@ Extensión propia del proyecto **Sistema Web Inteligente para la Detección de A
 7. Pulsa **Actualizar** y prueba primero **Normal**. Después puedes enviar **DELETE 1500 · CRITICAL** (puede crear GitHub Issue/Discord).
 8. Comprueba resultados en el panel y en GitHub/Discord. No repitas pruebas críticas sin necesidad.
 9. Abre una alerta y usa **Marcar revisada** o **Marcar resuelta**: escribe la justificación y confirma. También puedes usar el botón ✓ junto a la alerta en la barra lateral o el comando **NoSQL: Cambiar estado de alerta**.
+10. Usa el filtro **Base de datos** del panel (o el botón de filtro de la barra lateral) para ver solo una base.
+11. Crea un archivo `consultas.mongodb.js`, escribe `db.<coleccion>.find({})` y pulsa `Ctrl+Enter`: el resultado se abre al lado.
+12. En **Configuración** (`nosqlMonitor`) ajusta `autoRefreshSeconds` (0 lo desactiva) y `notifyMinSeverity`.
 
 ## Prueba de desarrollo
 
@@ -76,6 +83,9 @@ VS Code (extensión JavaScript)
      ├── /health (GET, sin credenciales)
      ├── /auth/login (POST, usuario y contraseña)
      ├── /dashboard/summary, /alerts, /events, /integrations/history (GET, JWT)
+     ├── /events/databases, /sources, /monitor/status (GET, JWT)
+     ├── /sources/{id}/activate, /sources/{id}/test (POST, JWT de administrador)
+     ├── /explorer/tree, /explorer/documents, /explorer/indexes (GET) y /explorer/run (POST, JWT)
      └── /events (POST, X-API-Key)
                └── FastAPI existente -> Motor de anomalías -> MongoDB Atlas
                                                    └── Discord / GitHub Issues

@@ -1,5 +1,16 @@
 # Historial de cambios
 
+## 1.2.0 - 2026-12-16
+
+- Nuevo: **base de datos en alertas y eventos**. Las tablas del panel tienen la columna «Base» y el detalle de la alerta muestra la base y el clúster. Las alertas sin base (simulador y eventos antiguos) aparecen como «—».
+- Nuevo: **filtro por base**. Elige una base en el panel, con el botón de filtro de la barra lateral o con «NoSQL: Filtrar alertas por base de datos». La extensión recuerda el filtro.
+- En la barra lateral, las alertas se agrupan por base cuando hay más de una.
+- Nuevo: **Bases conectadas**. La barra lateral y el panel muestran las bases registradas en la web y cuál se vigila. Los administradores pueden **cambiar la base vigilada** (con confirmación) y **probar su conexión**. Las bases nuevas se agregan desde la web, para no pegar cadenas de conexión en el editor.
+- Nuevo: **Explorador de datos**. Recorre las bases y colecciones, abre los últimos 20 documentos o los índices de una colección, y ejecuta consultas `db.coleccion.metodo(...)` desde un archivo `.mongodb` o `.mongodb.js` con `Ctrl+Enter`. El resultado se abre como JSON al lado. Antes de borrar o modificar documentos, la extensión muestra cuántos se verán afectados y pide confirmación. El servidor sigue impidiendo que un analista modifique datos.
+- Nuevo: **avisos en vivo**. Con la sesión iniciada, la extensión se actualiza sola (`nosqlMonitor.autoRefreshSeconds`, 60 s por defecto, 0 para desactivarlo) y avisa de las alertas pendientes nuevas desde la severidad elegida (`nosqlMonitor.notifyMinSeverity`). Cada aviso trae los botones «Ver detalle», «Cambiar estado» y «Silenciar 1 h».
+- El ícono de la barra lateral muestra cuántas alertas siguen pendientes. La barra de estado muestra la base vigilada y se pone en rojo si hay alertas críticas pendientes.
+- Las alertas que creas con tus propias pruebas no generan aviso.
+
 ## 1.1.3 - 2026-12-06
 
 - Nuevo: **iniciar sesión con Google**. La extensión abre el navegador y, al terminar, vuelve a VS Code con la sesión iniciada. Un código de un solo uso evita aceptar inicios que la extensión no pidió.
