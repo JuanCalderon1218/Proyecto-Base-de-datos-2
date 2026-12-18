@@ -3,9 +3,9 @@
 **Proyecto:** Sistema Web Inteligente para la Detección de Anomalías en Bases de Datos NoSQL  
 **Curso:** Base de Datos II — Universidad Privada de Tacna  
 **Docente:** Ing. Patrick José Cuadros Quiroga  
-**Integrantes:** Juan Carlos Calderon Rodriguez; Franco Mango Puma  
-**Actualización:** noviembre de 2026  
-**Carácter:** anexo complementario del [FD05 original](FD05_Informe_Final_Detector_Anomalias_NoSQL_CALDERON_MANGO.pdf), que se conserva sin modificaciones.
+**Integrante:** Juan Carlos Calderon Rodriguez  
+**Actualización:** diciembre de 2026  
+**Carácter:** anexo complementario del [Informe Final FD05](FD05_Informe_Final_Detector_Anomalias_NoSQL_CALDERON_MANGO.pdf), actualizado a la etapa final (versión 2.0).
 
 ## 1. Propósito de la ampliación
 
@@ -19,14 +19,14 @@ Se incorporaron dos integraciones automáticas de gestión de alertas y una exte
 
 **GitHub Issues.** Si una alerta nueva alcanza severidad `high` o `critical`, la API de GitHub permite registrar automáticamente una incidencia para seguimiento técnico. Para severidades inferiores, el servicio omite la creación y deja constancia del resultado.
 
-**Visual Studio Code.** Se desarrolló la extensión propia **NoSQL Anomaly Monitor**, versión 1.1.3, publicada en Visual Studio Marketplace por el publicador `calderonmango`. El panel integrado permite iniciar sesión con Google o con usuario y contraseña, consulta información mediante endpoints autenticados JWT, cambia el estado de las alertas con una justificación obligatoria que queda en su historial, permite enviar eventos de prueba con `X-API-Key`, representa Score y severidad, muestra el detalle de cada alerta con las reglas detectadas y su motivo, indica el estado del **monitoreo en vivo** de la base del cliente y facilita el acceso a GitHub Issues. Su código fuente, pruebas e instrucciones están en `vscode-extension/`.
+**Visual Studio Code.** Se desarrolló la extensión propia **NoSQL Anomaly Monitor**, versión 1.2.0, publicada en Visual Studio Marketplace por el publicador `calderonmango`. El panel integrado permite iniciar sesión con Google o con usuario y contraseña, consulta información mediante endpoints autenticados JWT, cambia el estado de las alertas con una justificación obligatoria que queda en su historial, permite enviar eventos de prueba con `X-API-Key`, representa Score y severidad, muestra el detalle de cada alerta con las reglas detectadas y su motivo, indica el estado del **monitoreo en vivo** de la base del cliente, lista las **bases conectadas** con la activa marcada, incluye un **explorador de datos** para consultar colecciones y documentos, avisa de las alertas nuevas y facilita el acceso a GitHub Issues. Su código fuente, pruebas e instrucciones están en `vscode-extension/`.
 
 GitHub Actions continúa siendo la herramienta de integración continua, documentación, respaldos y despliegue; no debe confundirse con una tercera integración automática de alertas.
 
 ## 3. Flujo funcional
 
-1. El sistema recibe un evento desde el agente de MongoDB, el simulador o la extensión VS Code.
-2. FastAPI valida los datos y registra el evento en MongoDB.
+1. El sistema recibe un evento desde el agente de monitoreo en vivo (Change Streams sobre la base activa), el simulador o la extensión VS Code. Los cambios hechos desde el Explorador de datos de la web llegan por el mismo agente.
+2. FastAPI valida los datos y registra el evento en MongoDB, junto con la base de datos de origen.
 3. El motor aplica las cinco reglas, suma las puntuaciones activadas y asigna severidad.
 4. Una anomalía produce una alerta nueva o se agrupa con una existente.
 5. Si la alerta es nueva, se intentan las integraciones de Discord y GitHub según las reglas de severidad.
@@ -41,6 +41,8 @@ GitHub Actions continúa siendo la herramienta de integración continua, documen
 | Alerta y notificaciones | `ALT-ED529A2F`, Discord `sent`, GitHub `created`. |
 | Incidencia verificable | [GitHub Issue #6](https://github.com/JuanCalderon1218/Proyecto-Base-de-datos-2/issues/6), `[CRITICAL] Alerta ALT-ED529A2F`. |
 | Pruebas directas de MongoDB Atlas | UPDATE de 550 registros: MEDIUM (40); DELETE de 550: HIGH (50), con notificaciones comprobadas. |
+| Borrado real desde el Explorador de datos | `ALT-62B5A579`, 1 627 documentos eliminados por el administrador en `empresa_demo`, severidad `CRITICAL`. |
+| Segunda base conectada | `ALT-FC75713F` (`CRITICAL`) y `ALT-0DCC0B4F` (`MEDIUM`) en `tienda_demo`, con la base registrada en la alerta. |
 
 **Alcance de la evidencia:** el evento DELETE de 1 500 registros generado desde VS Code fue sintético y **no borró documentos reales**. En cambio, la prueba desde Data Explorer actuó sobre los documentos etiquetados del lote de demostración. La interfaz mostró respuestas del backend e historial de integraciones; la validación publicada de Marketplace depende de la revisión externa de Microsoft.
 
@@ -50,11 +52,13 @@ GitHub Actions continúa siendo la herramienta de integración continua, documen
 - Los envíos de prueba utilizan una API Key específica en el encabezado `X-API-Key`.
 - La extensión almacena credenciales mediante el almacén seguro de VS Code (`SecretStorage`); no se incluyen secretos en el repositorio.
 - El agente Change Streams que observa cambios reales se ejecuta en la nube, dentro del servicio de Render, y conserva su *resume token* en la colección `monitor_state`. No puede observar lecturas ni errores de aplicación sin instrumentación adicional.
+- El Explorador de datos solo permite escrituras al administrador y únicamente sobre la base activa; las operaciones masivas requieren confirmación y quedan en la bitácora.
+- Las cadenas de conexión de las bases conectadas se guardan cifradas y no se muestran en la interfaz.
 - Los servicios externos pueden fallar sin invalidar el registro de la anomalía; su resultado se guarda cuando es posible en `integration_history`.
 
 ## 6. Resultado y trabajo futuro
 
-Las pruebas permitieron comprobar la comunicación **VS Code → FastAPI → motor → MongoDB → Discord/GitHub** y el monitoreo de cambios reales desde Atlas mediante el agente de monitoreo en vivo desplegado en Render. Como mejora futura se plantea un servicio dedicado 24/7 con soporte multi-cliente y extender la instrumentación a operaciones READ y fallos reales. La publicación pública de la extensión debe verificarse por separado en el Marketplace.
+Las pruebas permitieron comprobar la comunicación **VS Code → FastAPI → motor → MongoDB → Discord/GitHub** y el monitoreo de cambios reales desde Atlas mediante el agente de monitoreo en vivo desplegado en Render. Desde la web, el administrador puede agregar y activar bases de distintos clientes y demostrar la reacción del detector con el Explorador de datos. Como mejora futura se plantea un servicio dedicado 24/7 que vigile varias bases a la vez y extender la instrumentación a operaciones READ y fallos reales.
 
 ## 7. Repositorios y consulta
 
